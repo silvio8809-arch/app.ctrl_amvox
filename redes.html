@@ -192,9 +192,11 @@
     <div class="cards" id="cardsFila" style="margin:10px 14px 0"></div>
     <div class="cards" id="cardsNatF" style="margin:8px 14px 0"></div>
     <div class="tbl-wrap"><table><thead><tr><th>Pedido</th><th>Cliente</th><th title="Natureza da bonificação, automática: definitiva = decisão de usuário no app (aprovação, justificativa); sugerida (tracejada) = pela observação do pedido ou pela pré-avaliação. Abaixo, a situação do pedido no TOTVS">Natureza ·<br>situação TOTVS</th><th>Pré-avaliação</th><th class="n" title="Bonificação pedida = saldo do pedido de bonificação, sem IPI · Máximo = 10% da(s) nota(s) do 1º pedido, sem IPI">Pedida × máximo</th><th></th></tr></thead><tbody id="tFila"><tr><td colspan="6" class="status">Carregando…</td></tr></tbody></table></div></div>
-  <div class="painel" id="duzP"><h2>Campanha Dúzia de 13 <span>a cada 12 ventiladores comprados, 1 bonificado · por código de produto · bonificação ligada à venda citada na observação do pedido, já faturada · a sobra não acumula entre vendas · atualizado de hora em hora</span></h2>
+  <div class="painel" id="duzP"><h2>Campanha Dúzia de 13 <span>só o VENT AMV 4126 TURBO BLACK 50CM MESA (110V e 220V) · a VENDA gera o crédito: a cada 12 faturadas, 1 bonificada, por pedido e por código (a sobra não acumula) · a BONIFICAÇÃO do mesmo código e cliente consome — a venda citada na observação primeiro, depois a mais antiga com saldo · "Aprovar Dúzia de 13" reserva o crédito (o banco recusa acima do saldo + tolerância) · atualizado de hora em hora</span></h2>
     <div class="cards" id="cardsDuz" style="margin:10px 14px 0"></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Pedido de bonificação</th><th>Cliente</th><th>Venda citada · NF</th><th>Produto</th><th class="n" title="Faturado do mesmo código na(s) venda(s) citada(s) → direito = piso(faturado ÷ 12), por venda">Faturado · direito</th><th class="n" title="Direito já usado por bonificações anteriores da mesma venda → saldo para este pedido">Já usado · saldo</th><th class="n">Bonificado</th><th>Situação</th></tr></thead><tbody id="tDuz"><tr><td colspan="8" class="status">Carregando…</td></tr></tbody></table></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Pedido de bonificação</th><th>Cliente</th><th>Crédito usado (venda · NF)</th><th>Produto</th><th class="n" title="Faturado do mesmo código nas vendas do cliente desde o início da campanha → crédito = piso(faturado ÷ 12), por venda">Faturado · crédito</th><th class="n" title="Crédito já usado por bonificações anteriores do cliente → saldo para este pedido">Já usado · saldo</th><th class="n">Bonificado</th><th>Situação</th></tr></thead><tbody id="tDuz"><tr><td colspan="8" class="status">Carregando…</td></tr></tbody></table></div>
+    <h3 style="margin:16px 14px 4px">Conta-corrente de crédito por venda <span class="nota" id="duzCredRes"></span></h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Venda</th><th>Produto</th><th class="n">Faturado · crédito</th><th class="n" title="Bonificações aprovadas/faturadas no TOTVS + aprovadas no app">Consumido</th><th class="n" title="Bonificações pendentes de aprovação — ainda não reservam o crédito">Pendente</th><th class="n">Saldo</th></tr></thead><tbody id="tDuzCred"><tr><td colspan="7" class="status">Carregando…</td></tr></tbody></table></div></div>
   <div class="painel"><h2>Consultar cliente <span>avaliado pelo GRUPO (grupo de clientes + mesma raiz de CNPJ) · fature o 1º pedido → busque → marque a nota → registre</span></h2>
     <div class="corpo"><div class="linha-b" style="margin-top:0">
       <input id="bCnpj" placeholder="CNPJ, código TOTVS ou parte do nome" title="CNPJ/CPF, código do cliente no TOTVS (com /loja opcional: 000594/0001) ou parte do nome (ex.: Marcos Eletro)" style="width:280px"><button class="btn pri" id="bConsultar">Buscar</button><span class="nota" style="margin-left:6px" title="SIM: lista as notas de todos os CNPJs do grupo (grupo de clientes + mesma raiz de CNPJ). NÃO: só o CNPJ escolhido.">Consultar por grupo:</span><label class="nota" style="cursor:pointer"><input type="radio" name="bModo" value="S" checked> SIM</label><label class="nota" style="cursor:pointer"><input type="radio" name="bModo" value="N"> NÃO</label><span class="status" id="bSt" style="margin:0"></span></div>
@@ -951,7 +953,7 @@ async function confereAuto(){ if(APROVA){ const u = await SB.rpc('bonif_conferir
    campanha aprovada/NF ligada · justificativa = bonificação autorizada); SUGERIDA = pelos dados, sem decisão (observação do
    pedido no TOTVS, pré-avaliação da campanha); senão SEM CLASSIFICAÇÃO. Não grava nada: é calculada a cada tela. ---- */
 const NATS = {CAMP:['Campanha 10%', 'c-in'], DUZ:['Dúzia de 13', 'c-in'], VPC:['VPC em produtos', 'c-ok'], AUT:['Bonificação autorizada', 'c-av'], ERRO:['Erro de emissão', 'c-ne'], SEM:['Sem classificação', 'c-ru']};
-function naturezaBon({vpc, camp, just, erro, av, obs}){
+function naturezaBon({vpc, camp, just, erro, av, obs, duz}){
   if(erro) return {k:'ERRO', def:true, por:'erro de emissão marcado no app'};
   if(vpc) return {k:'VPC', def:true, por:`aprovado como VPC em produtos nº ${vpc.id}${vpc.aprovado_por ? ' por ' + String(vpc.aprovado_por).split('@')[0] : ''}`};
   if(camp) return {k:'CAMP', def:true, por:`campanha — bonificação nº ${camp}`};
@@ -959,7 +961,9 @@ function naturezaBon({vpc, camp, just, erro, av, obs}){
   const t = String(obs || '').toUpperCase(), o = obsVpc(obs);
   if(o.pct) return {k:'VPC', def:false, por:`observação do pedido: VPC ${fmt(o.pct, 2)}%${o.refs.length ? ' dos pedidos ' + o.refs.join(', ') : ''}`};
   // 064 (01/12/2026): campanha Dúzia de 13 — reconhecida pela observação ANTES da campanha de 10% ("Campanha Dúzia de treze!" não é cliente novo)
-  if(/D[UÚ]ZIA|TREZE/.test(t)) return {k:'DUZ', def:false, por:'observação do pedido cita a campanha Dúzia de 13'};
+  if(/D[UÚ]ZIA|TREZE|\b12\s*(COM|\+|MAIS)\s*(13|1)\b/.test(t)) return {k:'DUZ', def:false, por:'observação do pedido cita a campanha Dúzia de 13'};
+  // 065 (01/12/2026): conta-corrente — AMV 4126 bonificado com crédito de venda do mesmo código (a carga liga pelo SKU)
+  if(duz && duz.length) return {k:'DUZ', def:!!aprDuz(duz[0]), por:aprDuz(duz[0]) ? `Dúzia de 13 aprovada no app nº ${aprDuz(duz[0]).id}` : 'AMV 4126 bonificado com crédito de venda do mesmo código (conta-corrente da dúzia)'};
   if(av && av.elegivel) return {k:'CAMP', def:false, por:`pré-avaliação: elegível à campanha (${String(av.classificacao || '').toLowerCase()})`};
   if(/REATIV|CLIENTE NOVO|NOVO CLIENTE|CAMPANHA/.test(t)) return {k:'CAMP', def:false, por:'observação do pedido cita reativação / cliente novo'};
   const aut = t.match(/MOSTRU\w*|DOA[CÇ]\w*|BRINDE\w*|MARKETING|CORTESIA|AMOSTRA\w*|PREMIA\w*/);
@@ -1589,27 +1593,44 @@ async function resolveCliente(txt){
 }
 /* FILA: pedidos de bonificação aguardando aprovação no TOTVS (Silvio 13/10/2026 — caso ROQUE EDSON, pedido A7315H)
    Para cada pedido: pega a 1ª data de venda do CNPJ na campanha (notas ainda não usadas) e roda a mesma avaliação do banco. */
-/* ============================================================ CAMPANHA DÚZIA DE 13 (064, Silvio 01/12/2026)
-   Linhas de public.bonif_duzia (uma por pedido × código), calculadas pela carga de hora em hora (duzia13.py): direito por venda e
-   por código = piso(faturado ÷ 12), sem acumular sobra; a bonificação mais antiga consome o direito primeiro. A tela só lê. */
-let DUZ = [], DUZP = new Map(), CARD_DUZ = '';
-const SIT_DUZ = {DENTRO:['Dentro do direito', 'c-ok'], TOLERANCIA:['Dentro da tolerância', 'c-ok'], ACIMA:['Acima da tolerância', 'c-ru'], SEM_VENDA_SKU:['Produto sem venda citada', 'c-ru'],
-  VENDA_NAO_FATURADA:['Venda ainda não faturada', 'c-av'], SEM_PEDIDO_CITADO:['Sem pedido de venda citado', 'c-ru'],
-  VENDA_OUTRO_CLIENTE:['Venda citada é de outro cliente', 'c-ru'], NAO_VENTILADOR:['Produto não é ventilador', 'c-ne'],
-  BONIF_COMO_VENDA:['Bonificação lançada como venda', 'c-ne']};
-const ORD_DUZ = ['SEM_PEDIDO_CITADO', 'VENDA_OUTRO_CLIENTE', 'SEM_VENDA_SKU', 'VENDA_NAO_FATURADA', 'NAO_VENTILADOR', 'ACIMA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
+/* ============================================================ CAMPANHA DÚZIA DE 13 — CONTA-CORRENTE (064 + 065, Silvio 01/12/2026)
+   Só o VENT AMV 4126 TURBO BLACK 50CM MESA (110V e 220V — parâmetro DUZIA_SKUS). A VENDA cria o crédito (por pedido × código:
+   piso(faturado ÷ 12), sem acumular sobra) e a BONIFICAÇÃO do mesmo código e cliente/raiz consome — a venda citada na observação
+   primeiro (2ª busca), depois a mais antiga com saldo. Amarrado na APROVAÇÃO como o VPC em produtos: "Aprovar Dúzia de 13" reserva
+   o crédito (duzia_aprov) e o banco recusa acima do saldo + tolerância — o mesmo crédito não é concedido duas vezes.
+   Tabelas gravadas pela carga de hora em hora (duzia13.py); a tela lê e só aprova/cancela pelas funções do banco. */
+let DUZ = [], DUZP = new Map(), CARD_DUZ = '', DUZ_CRED = [], DUZ_CONS = [], DUZ_APR = new Map(), DUZ_ORIG = [];
+const SIT_DUZ = {DENTRO:['Coberta pelo crédito', 'c-ok'], TOLERANCIA:['Dentro da tolerância', 'c-ok'], ACIMA:['Acima do crédito', 'c-ru'],
+  SEM_CREDITO:['Sem crédito', 'c-ru'], VENDA_NAO_FATURADA:['Crédito aguardando faturamento', 'c-av'],
+  SKU_FORA_CAMPANHA:['Produto fora da campanha', 'c-ne'], BONIF_COMO_VENDA:['Bonificação lançada como venda', 'c-ne']};
+const ORD_DUZ = ['SEM_CREDITO', 'VENDA_NAO_FATURADA', 'SKU_FORA_CAMPANHA', 'ACIMA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
+const VINC_DUZ = {OBS:'venda citada na observação', SKU:'achada pelo código (a observação não cita a venda)', APP:'vínculo da aprovação no app'};
 const sitPedDuz = rows => ORD_DUZ.find(s => rows.some(x => x.situacao === s)) || 'DENTRO';
 const qn = v => v === null || v === undefined ? '—' : fmt(+v, 0);
+const duzCita = obs => /D[UÚ]ZIA|TREZE|\b12\s*(COM|\+|MAIS)\s*(13|1)\b/.test(String(obs || '').toUpperCase());
 async function carregaDuz(){
-  const r = await SB.from('bonif_duzia').select('*').order('emissao', {ascending:false});
-  DUZ = r.error ? [] : (r.data || []); DUZP = new Map();
+  const [r, cr, cs, ap, og] = await Promise.all([SB.from('bonif_duzia').select('*').order('emissao', {ascending:false}),
+    SB.from('duzia_credito').select('*'), SB.from('duzia_consumo').select('*'), SB.from('duzia_aprov').select('*').eq('situacao', 'ATIVA'),
+    SB.from('duzia_aprov_origem').select('*')]);
+  DUZ = r.error ? [] : (r.data || []); DUZ_CRED = cr.error ? [] : (cr.data || []); DUZ_CONS = cs.error ? [] : (cs.data || []);
+  DUZ_APR = new Map((ap.error ? [] : (ap.data || [])).map(a => [a.filial_bon + '|' + a.pedido_bon, a]));
+  DUZ_ORIG = (og.error ? [] : (og.data || [])).filter(o => [...DUZ_APR.values()].some(a => a.id === o.aprov_id));
+  DUZP = new Map();
   DUZ.forEach(x => { [x.filial + '|' + x.pedido, '*|' + x.pedido].forEach(k => DUZP.set(k, [...(DUZP.get(k) || []).filter(y => y.sku !== x.sku), x])); });
   desenhaDuz();
+}
+const aprDuz = x => DUZ_APR.get(x.filial + '|' + x.pedido) || null;
+const podeAprDuz = rs => APROVA && !aprDuz(rs[0]) && rs[0].aprov_com !== 'R' && ['DENTRO', 'TOLERANCIA'].includes(sitPedDuz(rs.filter(x => x.ventilador)));
+function botaoDuz(rs){
+  const a = aprDuz(rs[0]);
+  if(a) return `<div class="nota" style="color:var(--ok);margin-top:4px">✓ Dúzia aprovada no app nº ${a.id}${a.aprovado_por ? ' por ' + esc(String(a.aprovado_por).split('@')[0]) : ''} — ${fdia(a.aprovado_em)} · ${qn(a.qtd)} un.${+a.excesso ? ` (${qn(a.excesso)} na tolerância)` : ''}</div>`
+    + (APROVA ? `<button class="btn" style="margin-top:4px" data-duz-canc="${a.id}">Cancelar aprovação</button>` : '');
+  return podeAprDuz(rs) ? `<button class="btn ver" style="margin-top:6px" data-duz-apr="${esc(rs[0].filial + '|' + rs[0].pedido)}" title="Reserva o crédito das vendas do cliente — o banco recusa acima do saldo + tolerância">Aprovar Dúzia de 13</button>` : '';
 }
 function desenhaDuz(){
   if(!$('tDuz')) return;
   const ped = new Map(); DUZ.forEach(x => { const k = x.filial + '|' + x.pedido; ped.set(k, [...(ped.get(k) || []), x]); });
-  const todos = [...ped.values()].filter(rs => passaFiltro({peds:[rs[0].pedido, ...String(rs[0].pedidos_venda || '').split(/;\s*/)],
+  const todos = [...ped.values()].filter(rs => passaFiltro({peds:[rs[0].pedido, ...String(rs[0].pedidos_venda || '').split(/;\s*/).map(v => v.split(' ')[0])],
     nfs:[...String(rs[0].nfs_venda || '').split(/,\s*/), ...String(rs[0].nf_bon || '').split(/,\s*/)], nome:rs[0].cliente_nome, cod:rs[0].cliente,
     cnpj:rs[0].cnpj, data:rs[0].emissao}, 'b'));
   const cards = [['', 'Todos'], ...ORD_DUZ.map(s => [s, SIT_DUZ[s][0]])];
@@ -1619,30 +1640,74 @@ function desenhaDuz(){
     return `<div class="kpi ${CARD_DUZ === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmt(q, 0)} un. bonificadas · ${fmt(q / tot * 100, 1)}%</div></div>`; }).join('');
   $('cardsDuz').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_DUZ = CARD_DUZ === e.dataset.k ? '' : e.dataset.k; desenhaDuz(); });
   const lista = todos.filter(rs => !CARD_DUZ || sitPedDuz(rs) === CARD_DUZ);
-  if(!lista.length){ $('tDuz').innerHTML = `<tr><td colspan="8" class="status">${DUZ.length ? 'Nenhum pedido nesta situação.' : 'Nenhum pedido da campanha desde ' + fdia(P.DUZIA_INICIO || '2026-11-01') + '.'}</td></tr>`; return; }
-  const apr = a => a === 'A' ? chip('aprovado', 'c-ok') : a === 'R' ? chip('reprovado', 'c-ne') : chip('pendente de aprovação', 'c-av');
-  $('tDuz').innerHTML = lista.map(rs => rs.map((x, i) => `<tr>${i ? '' : `<td rowspan="${rs.length}"><b>${esc(x.pedido)}</b><div class="nota">${fdia(x.emissao)}</div><div style="margin-top:4px">${apr(x.aprov_com)}</div>${x.nf_bon ? `<div class="nota">NF bonificação ${esc(x.nf_bon)}</div>` : ''}${x.obs ? `<div class="nota" title="${esc(x.obs)}" style="max-width:200px">Obs.: ${esc(x.obs.length > 80 ? x.obs.slice(0, 80) + '…' : x.obs)}</div>` : ''}</td>
+  const apr = a => a === 'A' ? chip('aprovado no TOTVS', 'c-ok') : a === 'R' ? chip('reprovado', 'c-ne') : chip('pendente de aprovação', 'c-av');
+  $('tDuz').innerHTML = !lista.length ? `<tr><td colspan="8" class="status">${DUZ.length ? 'Nenhum pedido nesta situação.' : 'Nenhum pedido da campanha desde ' + fdia(P.DUZIA_INICIO || '2026-11-01') + '.'}</td></tr>`
+    : lista.map(rs => rs.map((x, i) => `<tr>${i ? '' : `<td rowspan="${rs.length}"><b>${esc(x.pedido)}</b><div class="nota">${fdia(x.emissao)}</div><div style="margin-top:4px">${apr(x.aprov_com)}</div>${x.nf_bon ? `<div class="nota">NF bonificação ${esc(x.nf_bon)}</div>` : ''}${x.obs ? `<div class="nota" title="${esc(x.obs)}" style="max-width:200px">Obs.: ${esc(x.obs.length > 80 ? x.obs.slice(0, 80) + '…' : x.obs)}</div>` : ''}${botaoDuz(rs)}</td>
       <td rowspan="${rs.length}">${esc(x.cliente_nome || '')} <span class="nota">${esc(x.cliente)}/${esc(x.loja)}</span><div class="nota">${fcnpj(x.cnpj || '')}</div></td>`}
-      <td>${x.pedidos_venda ? `<b>${esc(x.pedidos_venda)}</b>` : '—'}${x.nfs_venda ? `<div class="nota">NF ${esc(x.nfs_venda)}</div>` : ''}</td>
+      <td>${x.pedidos_venda ? `<b>${esc(x.pedidos_venda)}</b>` : '—'}${x.nfs_venda ? `<div class="nota">NF ${esc(x.nfs_venda)}</div>` : ''}${x.vinculo ? `<div class="nota">${esc(VINC_DUZ[x.vinculo] || x.vinculo)}</div>` : ''}</td>
       <td>${esc(x.sku)}<div class="nota">${esc(x.descricao || '')}</div></td>
-      <td class="n">${qn(x.qtd_faturada)}<div class="nota">direito ${qn(x.direito)}</div></td>
+      <td class="n">${qn(x.qtd_faturada)}<div class="nota">crédito ${qn(x.direito)}</div></td>
       <td class="n">${qn(x.usado_antes)}<div class="nota">saldo ${qn(x.saldo)}</div></td>
       <td class="n"><b>${qn(x.qtd_bon)}</b>${+x.excesso > 0 ? `<div class="nota" style="color:${x.situacao === 'TOLERANCIA' ? 'var(--ok)' : 'var(--ru)'}">${qn(x.excesso)} acima${x.situacao === 'TOLERANCIA' ? ' (tolerância)' : ''}</div>` : ''}</td>
       <td>${chip(SIT_DUZ[x.situacao] ? SIT_DUZ[x.situacao][0] : x.situacao, SIT_DUZ[x.situacao] ? SIT_DUZ[x.situacao][1] : 'c-ne')}<div class="nota">${esc(x.detalhe || '')}</div></td></tr>`).join('')).join('');
+  desenhaCredDuz();
 }
+/* conta-corrente: crédito por venda × código − consumido (firme no TOTVS + aprovado no app) = saldo · pendentes à parte (não reservam) */
+function desenhaCredDuz(){
+  if(!$('tDuzCred')) return;
+  const aprovPed = new Set(DUZ_APR.keys());
+  const linhas = DUZ_CRED.filter(c => +c.qtd_vendida > 0).map(c => {
+    const k = x => x.filial === c.filial && x.venda === c.venda && x.sku === c.sku;
+    const firme = DUZ_CONS.filter(x => k(x) && x.tipo === 'FIRME' && !aprovPed.has(x.filial_bon + '|' + x.pedido_bon));
+    const app = DUZ_ORIG.filter(k).map(o => { const a = [...DUZ_APR.values()].find(z => z.id === o.aprov_id); return {pedido_bon:a ? a.pedido_bon : '?', qtd:o.qtd}; });
+    const pend = DUZ_CONS.filter(x => k(x) && x.tipo === 'PENDENTE' && !aprovPed.has(x.filial_bon + '|' + x.pedido_bon));
+    const sF = firme.reduce((a, x) => a + +x.qtd, 0), sA = app.reduce((a, x) => a + +x.qtd, 0), sP = pend.reduce((a, x) => a + +x.qtd, 0);
+    return {...c, firme, app, pend, sF, sA, sP, saldo:+c.credito - sF - sA};
+  }).filter(c => passaFiltro({peds:[c.venda, ...c.firme.map(x => x.pedido_bon), ...c.app.map(x => x.pedido_bon), ...c.pend.map(x => x.pedido_bon)],
+    nfs:String(c.nfs || '').split(/,\s*/), nome:c.cliente_nome, cod:c.cliente, cnpj:c.cnpj, data:c.emissao}, 'b'))
+    .filter(c => +c.credito > 0 || c.sF || c.sA || c.sP)
+    .sort((a, b) => String(a.cliente_nome || '').localeCompare(String(b.cliente_nome || '')) || String(a.emissao).localeCompare(String(b.emissao)));
+  const t = linhas.reduce((a, c) => ({cr:a.cr + +c.credito, f:a.f + c.sF + c.sA, p:a.p + c.sP, s:a.s + Math.max(c.saldo, 0)}), {cr:0, f:0, p:0, s:0});
+  $('duzCredRes').innerHTML = `${linhas.length} venda(s) com crédito · crédito ${fmt(t.cr, 0)} un. · consumido ${fmt(t.f, 0)} un. (${fmt(t.f / (t.cr || 1) * 100, 1)}%) · pendente ${fmt(t.p, 0)} un. · saldo ${fmt(t.s, 0)} un. (${fmt(t.s / (t.cr || 1) * 100, 1)}%)`;
+  const lst = l => l.map(x => `${esc(x.pedido_bon)} (${qn(x.qtd)})`).join(', ');
+  $('tDuzCred').innerHTML = !linhas.length ? '<tr><td colspan="7" class="status">Nenhuma venda do AMV 4126 com crédito no filtro.</td></tr>'
+    : linhas.map(c => `<tr><td>${esc(c.cliente_nome || '')} <span class="nota">${esc(c.cliente)}/${esc(c.loja)}</span><div class="nota">${fcnpj(c.cnpj || '')}</div></td>
+      <td><b>${esc(c.venda)}</b><div class="nota">${fdia(c.emissao)}${c.nfs ? ' · NF ' + esc(c.nfs) : ''}</div></td>
+      <td>${esc(c.sku)}<div class="nota">${esc(c.descricao || '')}</div></td>
+      <td class="n">${qn(c.qtd_faturada)}${+c.qtd_vendida > +c.qtd_faturada ? `<div class="nota">vendido ${qn(c.qtd_vendida)}</div>` : ''}<div class="nota">crédito <b>${qn(c.credito)}</b></div></td>
+      <td class="n">${qn(c.sF + c.sA)}${c.sF ? `<div class="nota">TOTVS: ${lst(c.firme)}</div>` : ''}${c.sA ? `<div class="nota">app: ${lst(c.app)}</div>` : ''}</td>
+      <td class="n">${c.sP ? qn(c.sP) + `<div class="nota">${lst(c.pend)}</div>` : '—'}</td>
+      <td class="n"><b style="color:${c.saldo < 0 ? 'var(--ru)' : 'inherit'}">${qn(c.saldo)}</b></td></tr>`).join('');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-duz-apr],[data-duz-canc]'); if(!b) return;
+  b.disabled = true;
+  if(b.dataset.duzApr){
+    const [fil, ped] = b.dataset.duzApr.split('|');
+    if(!confirm(`Aprovar o pedido ${ped} na campanha Dúzia de 13?\n\nO crédito das vendas do cliente fica reservado para este pedido (não pode ser usado de novo).`)){ b.disabled = false; return; }
+    const u = await SB.rpc('duzia_aprovar', {p_filial_bon:fil, p_pedido_bon:ped, p_obs:null});
+    if(u.error){ alert('Não aprovou: ' + u.error.message); b.disabled = false; return; }
+  } else {
+    const m = prompt('Motivo do cancelamento da aprovação (mínimo 10 caracteres):'); if(!m){ b.disabled = false; return; }
+    const u = await SB.rpc('duzia_cancelar', {p_id:+b.dataset.duzCanc, p_motivo:m});
+    if(u.error){ alert('Não cancelou: ' + u.error.message); b.disabled = false; return; }
+  }
+  await carregaDuz(); refiltraB();
+});
 function linhaFilaDuz(p, c, cnpj, duz, nat){
-  const s = sitPedDuz(duz), bon = duz.reduce((a, x) => a + +(x.qtd_bon || 0), 0), sal = duz.reduce((a, x) => a + Math.max(+(x.saldo || 0), 0), 0);
-  const itens = duz.map(x => `<div class="nota">${esc(x.sku)} · faturado ${qn(x.qtd_faturada)} → direito ${qn(x.direito)} · saldo ${qn(x.saldo)} · bonificado ${qn(x.qtd_bon)}</div>`).join('');
-  const aval = chip('DÚZIA DE 13 — ' + SIT_DUZ[s][0].toUpperCase(), SIT_DUZ[s][1]) + `<div class="nota">venda citada: ${esc(duz[0].pedidos_venda || '—')}${duz[0].nfs_venda ? ' · NF ' + esc(duz[0].nfs_venda) : ''}</div>` + itens;
-  const exc = duz.reduce((a, x) => a + +(x.excesso || 0), 0), tolU = +P.DUZIA_TOLERANCIA_UN || 0;
-  const conc = s === 'DENTRO' ? '<div class="nota" style="color:var(--ok)">✓ dentro do direito — pode aprovar</div>'
+  const camp = duz.filter(x => x.ventilador), s = sitPedDuz(camp.length ? camp : duz), bon = camp.reduce((a, x) => a + +(x.qtd_bon || 0), 0), sal = camp.reduce((a, x) => a + Math.max(+(x.saldo || 0), 0), 0);
+  const itens = duz.map(x => `<div class="nota">${esc(x.sku)} · ${x.ventilador ? `crédito do cliente ${qn(x.direito)} · já usado ${qn(x.usado_antes)} · saldo ${qn(x.saldo)} · bonificado ${qn(x.qtd_bon)}${x.pedidos_venda ? ' · de ' + esc(x.pedidos_venda) : ''}` : 'fora da campanha'}</div>`).join('');
+  const aval = chip('DÚZIA DE 13 — ' + SIT_DUZ[s][0].toUpperCase(), SIT_DUZ[s][1]) + (duz[0].vinculo ? `<div class="nota">${esc(VINC_DUZ[duz[0].vinculo] || '')}</div>` : '') + itens;
+  const exc = camp.reduce((a, x) => a + +(x.excesso || 0), 0), tolU = +P.DUZIA_TOLERANCIA_UN || 0;
+  const conc = aprDuz(duz[0]) ? '' : s === 'DENTRO' ? '<div class="nota" style="color:var(--ok)">✓ coberta pelo crédito — pode aprovar</div>'
     : s === 'TOLERANCIA' ? `<div class="nota" style="color:var(--ok)">✓ ${qn(exc)} un. acima — dentro da tolerância de ${qn(tolU)} un. — pode aprovar</div>`
-    : s === 'ACIMA' ? `<div class="nota" style="color:var(--ru)">⛔ ${qn(exc)} un. acima (tolerância ${qn(tolU)} un.) — NÃO aprovar o excedente · a Controladoria avisa o Comercial para ajustar o pedido com o representante</div>`
+    : s === 'ACIMA' ? `<div class="nota" style="color:var(--ru)">⛔ ${qn(exc)} un. acima do crédito (tolerância ${qn(tolU)} un.) — NÃO aprovar o excedente · a Controladoria avisa o Comercial para ajustar o pedido com o representante</div>`
+    : s === 'VENDA_NAO_FATURADA' ? '<div class="nota" style="color:var(--av)">⏳ o crédito nasce com o faturamento da venda — aguardar a nota</div>'
     : `<div class="nota" style="color:var(--ru)">⛔ ${esc(SIT_DUZ[s][0].toLowerCase())} — não aprovar</div>`;
   return `<tr><td><b>${esc(p.pedido)}</b><div class="nota">${fdia(p.emissao)}</div>${p.obs ? `<div class="nota" title="${esc(p.obs)}" style="max-width:220px">Obs.: ${esc(p.obs.length > 90 ? p.obs.slice(0, 90) + '…' : p.obs)}</div>` : ''}</td>
     <td>${esc(c.nome || duz[0].cliente_nome || '')} <span class="nota">${esc(p.cliente)}/${esc(p.loja)}</span><div class="nota">${fcnpj(cnpj || '')}</div></td>
     <td class="nat">${chipNat(nat)}<div style="margin-top:6px">${chipPed(p)}</div></td><td>${aval}</td>
-    <td class="n" style="min-width:160px"><b>${fmt(bon, 0)} un.</b><div class="nota" style="margin-top:2px">pedida (${fmoeda(+p.valor_saldo)})</div><div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">saldo ${fmt(sal, 0)} un.${conc}</div></td><td></td></tr>`;
+    <td class="n" style="min-width:160px"><b>${fmt(bon, 0)} un.</b><div class="nota" style="margin-top:2px">pedida (${fmoeda(+p.valor_saldo)})</div><div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">saldo ${fmt(sal, 0)} un.${conc}</div></td><td>${botaoDuz(duz)}</td></tr>`;
 }
 async function pintaFila(){
   const r = await SB.from('cli_pedido_aberto').select('*').eq('tipo', 'BON').not('status', 'in', '("REPROVADO (COMERCIAL)","REPROVADO (DESCONTO)","CANCELADO")').order('emissao', {ascending:false});
@@ -1660,7 +1725,8 @@ async function pintaFila(){
   const linhas = await Promise.all(l.map(async p => {
     const c = nome.get(p.cliente + '|' + p.loja) || {}, cnpj = p.cnpj || c.cnpj;
     let av = null, notas = [], ja = null;
-    const duz = DUZP.get(p.filial + '|' + p.pedido) || DUZP.get('*|' + p.pedido) || null;   // 064: Dúzia de 13 = regra própria
+    let duz = DUZP.get(p.filial + '|' + p.pedido) || DUZP.get('*|' + p.pedido) || null;   // 064/065: Dúzia de 13 = regra própria
+    if(duz && duz[0].misto && !duzCita(p.obs)) duz = null;                                // pedido com outros produtos, sem citar a dúzia: avaliação dos 10%
     if(duz) return {p, c, cnpj, av:null, notas:[], ja:null, duz, fat:fatDe(p.cliente + '|' + p.loja)};
     if(cnpj){
       const n = await SB.rpc('bonif_notas', {p_cnpj:cnpj});
@@ -1698,7 +1764,7 @@ function desenhaFila(){
     return `<div class="kpi ${CARD_FILA === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmoeda(v)} · ${fmt(v / tot * 100, 1)}%</div></div>`; }).join('');
   $('cardsFila').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_FILA = CARD_FILA === e.dataset.k ? '' : e.dataset.k; desenhaFila(); });
   /* natureza automática por pedido (28/10/2026) — cards próprios, também filtro */
-  const natF = x => x._nat || (x._nat = naturezaBon({vpc:vpcDoPedido(x.p.filial, x.p.pedido), camp:x.ja ? x.ja.bx.id : null, av:x.av, obs:x.p.obs}));
+  const natF = x => x._nat || (x._nat = naturezaBon({vpc:vpcDoPedido(x.p.filial, x.p.pedido), camp:x.ja ? x.ja.bx.id : null, av:x.av, obs:x.p.obs, duz:x.duz}));
   FL.forEach(x => { x._nat = null; natF(x); });
   const base = FL.filter(x => !CARD_FILA || classeFila(x) === CARD_FILA), totN = base.reduce((a, x) => a + +x.p.valor_saldo, 0) || 1;
   $('cardsNatF').innerHTML = Object.entries(NATS).map(([k, [t]]) => { const l = base.filter(x => natF(x).k === k), d = l.filter(x => natF(x).def).length, v = l.reduce((a, x) => a + +x.p.valor_saldo, 0);
