@@ -1593,11 +1593,11 @@ async function resolveCliente(txt){
    Linhas de public.bonif_duzia (uma por pedido × código), calculadas pela carga de hora em hora (duzia13.py): direito por venda e
    por código = piso(faturado ÷ 12), sem acumular sobra; a bonificação mais antiga consome o direito primeiro. A tela só lê. */
 let DUZ = [], DUZP = new Map(), CARD_DUZ = '';
-const SIT_DUZ = {DENTRO:['Dentro do direito', 'c-ok'], ACIMA:['Acima do direito', 'c-ru'], SEM_VENDA_SKU:['Produto sem venda citada', 'c-ru'],
+const SIT_DUZ = {DENTRO:['Dentro do direito', 'c-ok'], TOLERANCIA:['Dentro da tolerância', 'c-ok'], ACIMA:['Acima da tolerância', 'c-ru'], SEM_VENDA_SKU:['Produto sem venda citada', 'c-ru'],
   VENDA_NAO_FATURADA:['Venda ainda não faturada', 'c-av'], SEM_PEDIDO_CITADO:['Sem pedido de venda citado', 'c-ru'],
   VENDA_OUTRO_CLIENTE:['Venda citada é de outro cliente', 'c-ru'], NAO_VENTILADOR:['Produto não é ventilador', 'c-ne'],
   BONIF_COMO_VENDA:['Bonificação lançada como venda', 'c-ne']};
-const ORD_DUZ = ['SEM_PEDIDO_CITADO', 'VENDA_OUTRO_CLIENTE', 'SEM_VENDA_SKU', 'VENDA_NAO_FATURADA', 'NAO_VENTILADOR', 'ACIMA', 'BONIF_COMO_VENDA', 'DENTRO'];
+const ORD_DUZ = ['SEM_PEDIDO_CITADO', 'VENDA_OUTRO_CLIENTE', 'SEM_VENDA_SKU', 'VENDA_NAO_FATURADA', 'NAO_VENTILADOR', 'ACIMA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
 const sitPedDuz = rows => ORD_DUZ.find(s => rows.some(x => x.situacao === s)) || 'DENTRO';
 const qn = v => v === null || v === undefined ? '—' : fmt(+v, 0);
 async function carregaDuz(){
@@ -1627,15 +1627,17 @@ function desenhaDuz(){
       <td>${esc(x.sku)}<div class="nota">${esc(x.descricao || '')}</div></td>
       <td class="n">${qn(x.qtd_faturada)}<div class="nota">direito ${qn(x.direito)}</div></td>
       <td class="n">${qn(x.usado_antes)}<div class="nota">saldo ${qn(x.saldo)}</div></td>
-      <td class="n"><b>${qn(x.qtd_bon)}</b>${+x.excesso > 0 ? `<div class="nota" style="color:var(--ru)">${qn(x.excesso)} acima</div>` : ''}</td>
+      <td class="n"><b>${qn(x.qtd_bon)}</b>${+x.excesso > 0 ? `<div class="nota" style="color:${x.situacao === 'TOLERANCIA' ? 'var(--ok)' : 'var(--ru)'}">${qn(x.excesso)} acima${x.situacao === 'TOLERANCIA' ? ' (tolerância)' : ''}</div>` : ''}</td>
       <td>${chip(SIT_DUZ[x.situacao] ? SIT_DUZ[x.situacao][0] : x.situacao, SIT_DUZ[x.situacao] ? SIT_DUZ[x.situacao][1] : 'c-ne')}<div class="nota">${esc(x.detalhe || '')}</div></td></tr>`).join('')).join('');
 }
 function linhaFilaDuz(p, c, cnpj, duz, nat){
   const s = sitPedDuz(duz), bon = duz.reduce((a, x) => a + +(x.qtd_bon || 0), 0), sal = duz.reduce((a, x) => a + Math.max(+(x.saldo || 0), 0), 0);
   const itens = duz.map(x => `<div class="nota">${esc(x.sku)} · faturado ${qn(x.qtd_faturada)} → direito ${qn(x.direito)} · saldo ${qn(x.saldo)} · bonificado ${qn(x.qtd_bon)}</div>`).join('');
   const aval = chip('DÚZIA DE 13 — ' + SIT_DUZ[s][0].toUpperCase(), SIT_DUZ[s][1]) + `<div class="nota">venda citada: ${esc(duz[0].pedidos_venda || '—')}${duz[0].nfs_venda ? ' · NF ' + esc(duz[0].nfs_venda) : ''}</div>` + itens;
+  const exc = duz.reduce((a, x) => a + +(x.excesso || 0), 0), tolU = +P.DUZIA_TOLERANCIA_UN || 0;
   const conc = s === 'DENTRO' ? '<div class="nota" style="color:var(--ok)">✓ dentro do direito — pode aprovar</div>'
-    : s === 'ACIMA' ? `<div class="nota" style="color:var(--ru)">⛔ ${qn(duz.reduce((a, x) => a + +(x.excesso || 0), 0))} un. acima — NÃO aprovar o excedente</div>`
+    : s === 'TOLERANCIA' ? `<div class="nota" style="color:var(--ok)">✓ ${qn(exc)} un. acima — dentro da tolerância de ${qn(tolU)} un. — pode aprovar</div>`
+    : s === 'ACIMA' ? `<div class="nota" style="color:var(--ru)">⛔ ${qn(exc)} un. acima (tolerância ${qn(tolU)} un.) — NÃO aprovar o excedente · a Controladoria avisa o Comercial para ajustar o pedido com o representante</div>`
     : `<div class="nota" style="color:var(--ru)">⛔ ${esc(SIT_DUZ[s][0].toLowerCase())} — não aprovar</div>`;
   return `<tr><td><b>${esc(p.pedido)}</b><div class="nota">${fdia(p.emissao)}</div>${p.obs ? `<div class="nota" title="${esc(p.obs)}" style="max-width:220px">Obs.: ${esc(p.obs.length > 90 ? p.obs.slice(0, 90) + '…' : p.obs)}</div>` : ''}</td>
     <td>${esc(c.nome || duz[0].cliente_nome || '')} <span class="nota">${esc(p.cliente)}/${esc(p.loja)}</span><div class="nota">${fcnpj(cnpj || '')}</div></td>
