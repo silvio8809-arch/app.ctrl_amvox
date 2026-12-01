@@ -1275,7 +1275,8 @@ if($('vFLimpa')) $('vFLimpa').onclick = () => { ['vFPed', 'vFCli', 'vFCnpj', 'vF
 const SITNB = {'BONIFICAÇÃO SEM FATURAMENTO':'tarja', 'SEM APROVAÇÃO NO APP':'tarja av', 'JUSTIFICADA':'c-ne', 'APROVADA NO APP':'c-ok', 'ERRO DE EMISSÃO (SEM EXPEDIÇÃO)':'c-ne',
                'ANULADA (DEVOLVIDA)':'c-ne',    // 024 (Silvio 20/10/2026): devolução integral por NF de entrada = nota anulada
                'VENDA DO 1º PEDIDO CANCELADA':'tarja',    // 026 (Silvio 22/10/2026): aprovação cuja venda base foi cancelada
-               'VPC EM PRODUTOS':'c-ok'};                 // 028 (Silvio 27/10/2026): bonificação que paga o VPC de outro pedido
+               'VPC EM PRODUTOS':'c-ok',                  // 028 (Silvio 27/10/2026): bonificação que paga o VPC de outro pedido
+               'DÚZIA DE 13':'c-ok'};                     // 066 (Silvio 01/12/2026): pedido aprovado na Dúzia de 13 (app ou TOTVS)
 const VCANC = 'VENDA DO 1º PEDIDO CANCELADA';
 const ERRO_EMI = 'ERRO DE EMISSÃO (SEM EXPEDIÇÃO)';
 /* erro de emissão que JÁ foi à LOG em protocolo e ainda não teve o e-mail de retenção (Silvio 13/10/2026) */
@@ -1295,6 +1296,7 @@ function linhaNb(x, completa){
   const aLiberar = aLiberarNb(x);
   const just = x.situacao === VCANC ? `<div class="nota" style="color:var(--ru)">bonificação nº ${x.bonif_id} · ${esc(x.motivo || 'venda do 1º pedido cancelada no TOTVS')}</div>`
     : x.situacao === 'VPC EM PRODUTOS' ? `<div class="nota">VPC em produtos nº ${x.vpc_id} · VPC pago de: ${esc(x.vpc_origem || '—')}</div>`
+    : x.situacao === 'DÚZIA DE 13' ? `<div class="nota">pedido ${esc(x.pedido || '')} aprovado na campanha Dúzia de 13${(() => { const d = DUZP.get(x.filial + '|' + x.pedido) || DUZP.get('*|' + x.pedido); return d && d[0].pedidos_venda ? ' · crédito de ' + esc(d.map(y => y.pedidos_venda).filter(Boolean).join('; ')) : ''; })()}</div>`
     : x.situacao === 'JUSTIFICADA' ? `<div class="nota">${esc(x.motivo || '')}</div>` : x.situacao === 'APROVADA NO APP'
     ? `<div class="nota">bonificação nº ${x.bonif_id}${x.vendas ? ' · venda: ' + esc(x.vendas) : ''}</div>` : '';
   /* PODE LIBERAR (Silvio 12/10/2026): nota que foi RETIDA (e-mail enviado) e depois ligada à venda pela Controladoria */
@@ -1495,10 +1497,10 @@ async function pintaNfBonif(recarrega = true){   // card = filtro instantâneo: 
     nfs:[x.doc, ...(String(x.vendas || '').match(/\d{6,9}/g) || [])], nome:x.nome, cod:x.cliente, cnpj:x.cnpj, data:x.emissao}, 'b'));
   const totV = NFBF.reduce((a, x) => a + +x.valor, 0) || 1;
   /* natureza da bonificação (Silvio 27/10/2026): campanha × VPC em produtos × justificadas, cada uma com valor e % */
-  const grupos = [['', 'Notas de bonificação'], ['APROVADA NO APP', `Campanha ${fmt((+P.CAMP_PCT || 0) * 100, 0)}%`], ['VPC EM PRODUTOS', 'VPC em produtos'], ['JUSTIFICADA', 'Justificadas'],
+  const grupos = [['', 'Notas de bonificação'], ['APROVADA NO APP', `Campanha ${fmt((+P.CAMP_PCT || 0) * 100, 0)}%`], ['VPC EM PRODUTOS', 'VPC em produtos'], ['DÚZIA DE 13', 'Dúzia de 13'], ['JUSTIFICADA', 'Justificadas'],
                   ['BONIFICAÇÃO SEM FATURAMENTO', 'Sem faturamento / venda cancelada'], ['SEM APROVAÇÃO NO APP', 'Sem aprovação no app'], ['LIB', 'A liberar'], ['OK', 'Regularizadas'],
                   ['ANULADA (DEVOLVIDA)', 'Anuladas (devolvidas)']];
-  const casa = (x, k) => !k || (k === 'LIB' ? aLiberarNb(x) : k === 'OK' ? ['JUSTIFICADA', 'APROVADA NO APP', 'VPC EM PRODUTOS', ERRO_EMI].includes(x.situacao)
+  const casa = (x, k) => !k || (k === 'LIB' ? aLiberarNb(x) : k === 'OK' ? ['JUSTIFICADA', 'APROVADA NO APP', 'VPC EM PRODUTOS', 'DÚZIA DE 13', ERRO_EMI].includes(x.situacao)
     : k === 'BONIFICAÇÃO SEM FATURAMENTO' ? [k, VCANC].includes(x.situacao) : x.situacao === k);
   $('cardsNb').innerHTML = grupos.map(([k, t]) => { const l = NFBF.filter(x => casa(x, k)), v = l.reduce((a, x) => a + +x.valor, 0);
     return `<div class="kpi ${CARD_NB === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmoeda(v)} · ${fmt(v / totV * 100, 1)}%</div></div>`; }).join('');
@@ -1602,8 +1604,9 @@ async function resolveCliente(txt){
 let DUZ = [], DUZP = new Map(), CARD_DUZ = '', DUZ_CRED = [], DUZ_CONS = [], DUZ_APR = new Map(), DUZ_ORIG = [];
 const SIT_DUZ = {DENTRO:['Coberta pelo crédito', 'c-ok'], TOLERANCIA:['Dentro da tolerância', 'c-ok'], ACIMA:['Acima do crédito', 'c-ru'],
   SEM_CREDITO:['Sem crédito', 'c-ru'], VENDA_NAO_FATURADA:['Crédito aguardando faturamento', 'c-av'],
-  SKU_FORA_CAMPANHA:['Produto fora da campanha', 'c-ne'], BONIF_COMO_VENDA:['Bonificação lançada como venda', 'c-ne']};
-const ORD_DUZ = ['SEM_CREDITO', 'VENDA_NAO_FATURADA', 'SKU_FORA_CAMPANHA', 'ACIMA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
+  SKU_FORA_CAMPANHA:['Produto fora da campanha', 'c-ne'], BONIF_COMO_VENDA:['Bonificação lançada como venda', 'c-ne'],
+  EXCECAO_APROVADA:['Exceção aprovada (abatida da venda)', 'c-av']};   // 066: aprovada no TOTVS acima do crédito — abatida da venda anterior
+const ORD_DUZ = ['SEM_CREDITO', 'VENDA_NAO_FATURADA', 'SKU_FORA_CAMPANHA', 'ACIMA', 'EXCECAO_APROVADA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
 const VINC_DUZ = {OBS:'venda citada na observação', SKU:'achada pelo código (a observação não cita a venda)', APP:'vínculo da aprovação no app'};
 const sitPedDuz = rows => ORD_DUZ.find(s => rows.some(x => x.situacao === s)) || 'DENTRO';
 const qn = v => v === null || v === undefined ? '—' : fmt(+v, 0);
@@ -1623,8 +1626,8 @@ const aprDuz = x => DUZ_APR.get(x.filial + '|' + x.pedido) || null;
 const podeAprDuz = rs => APROVA && !aprDuz(rs[0]) && rs[0].aprov_com !== 'R' && ['DENTRO', 'TOLERANCIA'].includes(sitPedDuz(rs.filter(x => x.ventilador)));
 function botaoDuz(rs){
   const a = aprDuz(rs[0]);
-  if(a) return `<div class="nota" style="color:var(--ok);margin-top:4px">✓ Dúzia aprovada no app nº ${a.id}${a.aprovado_por ? ' por ' + esc(String(a.aprovado_por).split('@')[0]) : ''} — ${fdia(a.aprovado_em)} · ${qn(a.qtd)} un.${+a.excesso ? ` (${qn(a.excesso)} na tolerância)` : ''}</div>`
-    + (APROVA ? `<button class="btn" style="margin-top:4px" data-duz-canc="${a.id}">Cancelar aprovação</button>` : '');
+  if(a) return `<div class="nota" style="color:var(--ok);margin-top:4px">✓ Dúzia ${a.origem === 'TOTVS' ? 'marcada no app — aprovada no TOTVS' : 'aprovada no app'} nº ${a.id}${a.origem !== 'TOTVS' && a.aprovado_por ? ' por ' + esc(String(a.aprovado_por).split('@')[0]) : ''} — ${fdia(String(a.aprovado_em || '').slice(0, 10))} · ${qn(a.qtd)} un.${+a.excesso ? ` (${qn(a.excesso)} acima do crédito${a.excecao ? ' — exceção abatida da venda anterior' : ', na tolerância'})` : ''}</div>`
+    + (APROVA && a.origem !== 'TOTVS' ? `<button class="btn" style="margin-top:4px" data-duz-canc="${a.id}">Cancelar aprovação</button>` : '');
   return podeAprDuz(rs) ? `<button class="btn ver" style="margin-top:6px" data-duz-apr="${esc(rs[0].filial + '|' + rs[0].pedido)}" title="Reserva o crédito das vendas do cliente — o banco recusa acima do saldo + tolerância">Aprovar Dúzia de 13</button>` : '';
 }
 function desenhaDuz(){
