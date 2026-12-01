@@ -490,16 +490,20 @@ TELAS.resumo = () => {
     const r = x.rub[l.r] ||= { b: 0, mo: 0, ge: 0, vf: 0 }; r.b += l.b; r.mo += l.mo; r.ge += l.ge; r.vf += l.vf; });
   const T = { b: soma(L, l => l.b), mo: soma(L, l => l.mo), ge: soma(L, l => l.ge), vf: soma(L, l => l.vf) };
   const ordem = D.setores.map(s => s.s).filter(s => g[s]).concat(Object.keys(g).filter(k => !D.setores.find(s => s.s === k)));
+  // 01/12/2026 (PT V42): % RB = quanto a área compromete da receita bruta do ano — 2026 projetada (premissa) e 2027 (cenário); PT RESUMO_SETOR col. N–P
+  const RB = (D.ref && D.ref.rb) || {}, temRB = !!(RB.rb26 && RB.rb27);
+  const rbTd = x => temRB ? `${tdP(div(x.b, RB.rb26))}${tdP(div(x.ge, RB.rb27))}${tdP(div(x.vf, RB.rb27))}` : '';
   const lin = (nome, x, sub, k) => `<tr class="${sub ? 'grade-sub' : 'clic'}" ${sub ? '' : `data-area="${esc(k)}"`}><td>${sub ? esc(nome) : `<span class="tgl">${abertos[k] ? '▾' : '▸'}</span> <b>${esc(nome)}</b>`}</td><td>${sub ? '' : esc(setorDe(k).gestor || '')}</td>
-    ${tdN(x.b)}${tdP(div(x.b, T.b))}${tdN(x.mo)}${tdN(x.ge)}${tdN(x.vf)}${tdP(div(x.vf, T.vf))}<td class="n ${cd(x.vf - x.b, true)}">${fmt(x.vf - x.b, { sinal: true })}</td><td class="n ${cd(x.vf - x.b, true)}">${pc(div(x.vf - x.b, Math.abs(x.b)))}</td></tr>`;
+    ${tdN(x.b)}${tdP(div(x.b, T.b))}${tdN(x.mo)}${tdN(x.ge)}${tdN(x.vf)}${tdP(div(x.vf, T.vf))}<td class="n ${cd(x.vf - x.b, true)}">${fmt(x.vf - x.b, { sinal: true })}</td><td class="n ${cd(x.vf - x.b, true)}">${pc(div(x.vf - x.b, Math.abs(x.b)))}</td>${rbTd(x)}</tr>`;
   const corpo = ordem.map(k => lin(k, g[k], false, k) + (abertos[k] ? Object.entries(g[k].rub).sort((a, b) => a[0].localeCompare(b[0])).map(([r, x]) => lin(r + ' ' + (D.rub[r] || ''), x, true)).join('') : '')).join('');
   const ref = D.ref.modelo_x_gestor_q1.find(r => r[0] === 'TOTAL');
   const confere = !nat && est.papel !== 'diretor' && est.papel !== 'gestor' && ref ? (Math.abs(T.b - ref[2]) < 0.05 && Math.abs(T.mo - ref[3]) < 0.05 && Math.abs(T.ge - ref[4]) < 0.05 && Math.abs(T.vf - ref[5]) < 0.05) : null;
   return `${cabecalho('Resumo por área', 'Despesas orçáveis por área (grupo comparativo): base 2026, modelo, orçado pelo gestor e final pela decisão por linha. Clique numa área para abrir as rubricas.')}
   <section class="kpis">${[{ v: '', t: 'Todas as naturezas' }].concat(NATS.map(n => ({ v: n, t: n }))).map(o => { const LL = todas.filter(l => !o.v || l.n === o.v);
     return `<button class="kpi ${(nat || '') === o.v ? 'sel' : ''} ${o.v ? 'k5' : ''}" data-nat="${esc(o.v)}"><div class="lab">${esc(o.t)}</div><div class="val">${rsC(soma(LL, l => l.vf))}</div><div class="meta">final 2027 · ${pc(div(soma(LL, l => l.vf), soma(todas, l => l.vf)))} · base ${rsC(soma(LL, l => l.b))}</div></button>`; }).join('')}</section>
-  <div class="tw solta"><table class="t"><thead><tr><th>Área</th><th>Gestor</th><th class="n">Base 2026</th><th class="n">part.</th><th class="n">Modelo 2027</th><th class="n">Orçado gestor</th><th class="n">Final 2027</th><th class="n">part.</th><th class="n">Δ final − base</th><th class="n">Δ %</th></tr></thead>
-   <tbody>${corpo}</tbody><tfoot><tr><td>Total ${nat ? '· ' + esc(nat) : ''}</td><td></td>${tdN(T.b)}<td class="n">100%</td>${tdN(T.mo)}${tdN(T.ge)}${tdN(T.vf)}<td class="n">100%</td><td class="n">${fmt(T.vf - T.b, { sinal: true })}</td><td class="n">${pc(div(T.vf - T.b, T.b))}</td></tr></tfoot></table></div>
+  <div class="tw solta"><table class="t"><thead><tr><th>Área</th><th>Gestor</th><th class="n">Base 2026</th><th class="n">part.</th><th class="n">Modelo 2027</th><th class="n">Orçado gestor</th><th class="n">Final 2027</th><th class="n">part.</th><th class="n">Δ final − base</th><th class="n">Δ %</th>${temRB ? '<th class="n" title="Base 2026 ÷ receita bruta projetada 2026">% RB 26</th><th class="n" title="Orçado pelo gestor ÷ receita bruta 2027 (cenário)">% RB orçado</th><th class="n" title="Final 2027 ÷ receita bruta 2027 (cenário)">% RB final</th>' : ''}</tr></thead>
+   <tbody>${corpo}</tbody><tfoot><tr><td>Total ${nat ? '· ' + esc(nat) : ''}</td><td></td>${tdN(T.b)}<td class="n">100%</td>${tdN(T.mo)}${tdN(T.ge)}${tdN(T.vf)}<td class="n">100%</td><td class="n">${fmt(T.vf - T.b, { sinal: true })}</td><td class="n">${pc(div(T.vf - T.b, T.b))}</td>${rbTd(T)}</tr></tfoot></table></div>
+  ${temRB ? `<div class="info">part. = % da área no total dos gastos (soma 100%) · <b>% RB</b> = quanto a área compromete da receita bruta do ano: 2026 = ${rsC(RB.rb26)} (projetada) · 2027 = ${rsC(RB.rb27)} (cenário).</div>` : ''}
   ${confere == null ? '' : confere ? '<div class="ok-box">✓ Total confere com o PT (MODELO_X_GESTOR, quadro 1): base, modelo, gestor e final.</div>' : '<div class="aviso">⚠️ Total diverge do PT — ver Sistema › Checks.</div>'}`;
 };
 POS.resumo = () => {
@@ -526,9 +530,23 @@ TELAS.mensal = () => {
   <div class="tw solta"><table class="t"><thead><tr><th class="fx">Referência</th>${MESES.map(x => `<th class="n">${x}/27</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
    <tr><td class="fx">Faturamento (cenário ${esc(D.meta.cenario)})</td>${D.fat.map(v => tdN(v)).join('')}${tdN(soma(D.fat))}</tr>
    ${todos ? `<tr><td class="fx">Despesas ÷ faturamento</td>${tot.map((v, i) => tdP(div(v, D.fat[i]))).join('')}${tdP(div(T, soma(D.fat)))}</tr>` : ''}
-  </tbody></table></div>${conf}`;
+  </tbody></table></div>${conf}${todos ? ponteMensal() : ''}`;
 };
 POS.mensal = () => ligaChips('medMes');
+// 01/12/2026 (PT V42): PONTE "orçado pelos gestores ± ajustes da Controladoria (por natureza) = Orçamento V1" — PT MENSAL_2027, abaixo dos 2 quadros
+function ponteMensal() {
+  const P = (D.ref && D.ref.ponte) || []; if (!P.length) return '';
+  const ck = P.find(r => /^CHECK/.test(r[0])), linhas = P.filter(r => !/^CHECK/.test(r[0]));
+  const td = v => v == null ? '<td></td>' : tdN(v);
+  const corpo = linhas.map(r => { const sub = /^Controladoria — /.test(r[0]), forte = /^(Orçado pelos gestores|TOTAL DA PONTE|\(=\)|Valores definidos)/.test(r[0]);
+    return `<tr class="${sub ? 'grade-sub' : ''}"><td class="fx" title="${esc(r[5] || '')}">${sub ? '&nbsp;&nbsp;&nbsp;' + esc(r[0].replace(/^Controladoria — /, '')) : forte ? `<b>${esc(r[0])}</b>` : esc(r[0])}</td>${td(r[1])}`
+      + (r[2] == null ? '<td></td>' : `<td class="n ${cd(r[2], true)}">${fmt(r[2], { sinal: true })}</td>`) + `${td(r[3])}<td class="n">${r[4] == null ? '' : fmt(r[4])}</td></tr>`; }).join('');
+  return `<div class="card"><h3>De onde veio para onde foi — orçado pelos gestores ± ajustes da Controladoria = Orçamento V1 <small>R$/ano · PT MENSAL_2027 (ponte)</small></h3>
+  <div class="tw solta"><table class="t"><thead><tr><th class="fx">Natureza do ajuste</th><th class="n">Orçado pelo gestor</th><th class="n">Ajuste (±)</th><th class="n">Orçamento V1</th><th class="n">Linhas ajustadas</th></tr></thead>
+  <tbody>${corpo}</tbody></table></div>
+  ${ck ? (ck[1] === 'CONFERE' ? '<div class="ok-box">✓ A ponte fecha ao centavo com o orçado dos gestores e com o Orçamento V1 (PT).</div>' : `<div class="aviso">⚠️ Ponte: ${esc(ck[1])}</div>`) : ''}
+  <div class="info">Passe o mouse sobre a natureza para ver como se chegou ao valor final. "Valores definidos pela Controladoria" abre pelo motivo (comentário da decisão de cada linha).</div></div>`;
+}
 
 /* ---------------------------------------------------------------- CICLO */
 TELAS.ciclo = () => {
