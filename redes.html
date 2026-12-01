@@ -1732,7 +1732,7 @@ async function pintaFila(){
     if(duz && duz[0].misto && !duzCita(p.obs)) duz = null;                                // pedido com outros produtos, sem citar a dúzia: avaliação dos 10%
     if(duz) return {p, c, cnpj, av:null, notas:[], ja:null, duz, fat:fatDe(p.cliente + '|' + p.loja)};
     if(cnpj){
-      const n = await SB.rpc('bonif_notas', {p_cnpj:cnpj});
+      const n = await notasCnpj(cnpj);
       const ids = new Set((n.data || []).filter(x => x.usada_em).map(x => +x.usada_em));
       const bx = BC.filter(b => !b.complemento_de).find(b => ids.has(+b.id) || b.cnpj === cnpj || (cnpj.length === 14 && b.raiz && b.raiz === cnpj.slice(0, 8)) || (c.grupo && b.grupo === c.grupo));
       /* 036 (Silvio 28/10/2026): grupo já aprovado COM venda nova no prazo do 1º pedido → o pedido é COMPLEMENTO e passa pela
@@ -1879,7 +1879,7 @@ async function buscaNotas(){
   $('bSt').textContent = 'Buscando…';
   const rs = [];
   for(let i = 0; i < alvos.length; i += 20){   // uma consulta por CNPJ (a função do banco é por CNPJ), 20 de cada vez
-    const lote = await Promise.all(alvos.slice(i, i + 20).map(cn => SB.rpc('bonif_notas', {p_cnpj:cn}).then(r => ({cn, r}))));
+    const lote = await Promise.all(alvos.slice(i, i + 20).map(cn => SB.rpc('bonif_notas', {p_cnpj:cn}).then(r => { NOTAS_CNPJ.delete(cn); return {cn, r}; })));
     const er = lote.find(x => x.r.error); if(er){ $('bSt').textContent = er.r.error.message; return; }
     rs.push(...lote);
   }
@@ -1989,6 +1989,7 @@ async function avaliaBonif(){
     const bt = $('bRegistrar'); if(bt.disabled) return;
     const txt = bt.textContent; bt.disabled = true; bt.textContent = 'Registrando…';
     const u = await SB.rpc('bonif_registrar', {p_cnpj:CNPJ_B, p_notas:pn, p_obs:($('bObs').value || '').trim() || null});
+    NOTAS_CNPJ.clear();   // registrou bonificação: as notas usadas mudaram
     if(u.error){ bt.disabled = false; bt.textContent = txt; return alert(u.error.message); }
     bt.textContent = `✓ Registrada — nº ${u.data.id}`;
     const nfs = (a.notas || []).map(n => 'NF ' + esc(String(n.doc).replace(/^0+/, '')) + '/' + esc(n.serie)).join(', ');
@@ -2182,6 +2183,17 @@ async function atualizaTela(){
    (rede_evento), poucos bytes — e só então relê a aba aberta. Aba escondida não consulta; ao voltar para ela, confere na hora.
    Mantém as travas de tela ocupada (campo em edição, texto não salvo, seleção, formulário). */
 let _sinal = null, _mudou = false;
+/* notas do CNPJ (bonif_notas) — memória da sessão (Silvio 01/12/2026, tráfego do Supabase): a fila chamava a mesma função
+   para cada pedido em toda repintura (1.312 chamadas/dia). Vale até 10 min ou até chegar dado novo (sinalDados); repetido no
+   mesmo CNPJ, uma chamada só. Falha não fica guardada. */
+const NOTAS_CNPJ = new Map();
+function notasCnpj(cnpj){
+  const m = NOTAS_CNPJ.get(cnpj);
+  if(m && Date.now() - m.em < 10 * 60000) return m.p;
+  const p = SB.rpc('bonif_notas', {p_cnpj:cnpj}).then(r => { if(r.error) NOTAS_CNPJ.delete(cnpj); return r; });
+  NOTAS_CNPJ.set(cnpj, {p, em:Date.now()});
+  return p;
+}
 async function sinalDados(){
   const [c, ev] = await Promise.all([
     SB.from('carga_pedido').select('id').eq('status', 'OK').order('id', {ascending:false}).limit(1),
@@ -2194,7 +2206,7 @@ async function confereMudanca(){
   try {
     const s = await sinalDados(); if(s === null) return;
     if(_sinal === null){ _sinal = s; return; }
-    if(s !== _sinal){ _mudou = true; _sinal = s; }
+    if(s !== _sinal){ _mudou = true; _sinal = s; NOTAS_CNPJ.clear(); }
   } catch(_){}
   if(_mudou && !telaOcupada()){ _mudou = false; atualizaTela(); }
 }
