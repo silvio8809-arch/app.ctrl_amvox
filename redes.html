@@ -197,6 +197,11 @@
     <div class="tbl-wrap"><table><thead><tr><th>Pedido de bonificação</th><th>Cliente</th><th>Crédito usado (venda · NF)</th><th>Produto</th><th class="n" title="Faturado do mesmo código nas vendas do cliente desde o início da campanha → crédito = piso(faturado ÷ 12), por venda">Faturado · crédito</th><th class="n" title="Crédito já usado por bonificações anteriores do cliente → saldo para este pedido">Já usado · saldo</th><th class="n">Bonificado</th><th>Situação</th></tr></thead><tbody id="tDuz"><tr><td colspan="8" class="status">Carregando…</td></tr></tbody></table></div>
     <h3 style="margin:16px 14px 4px">Conta-corrente de crédito por venda <span class="nota" id="duzCredRes"></span></h3>
     <div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Venda</th><th>Produto</th><th class="n">Faturado · crédito</th><th class="n" title="Bonificações aprovadas/faturadas no TOTVS + aprovadas no app">Consumido</th><th class="n" title="Bonificações pendentes de aprovação — ainda não reservam o crédito">Pendente</th><th class="n">Saldo</th></tr></thead><tbody id="tDuzCred"><tr><td colspan="7" class="status">Carregando…</td></tr></tbody></table></div></div>
+  <div class="painel" id="c10P"><h2>Campanha ACA 610 — a cada R$ 10 mil, 1 BOOMVOX Grafite <span id="c10Regra">a cada <b>R$ 10 mil em compras</b> (faturado − devolvido, sem IPI) de pedidos de venda emitidos em dezembro, o cliente ganha 1 ACA 610 BOOMVOX GRAFITE · crédito <b>acumulado no mês por cliente</b> (raiz do CNPJ) · venda a funcionário não entra · a BONIFICAÇÃO do ACA 610 Grafite consome o crédito · "Aprovar campanha ACA 610" reserva o crédito (o banco recusa acima do saldo + tolerância) · atualizado de hora em hora</span></h2>
+    <div class="cards" id="cardsC10" style="margin:10px 14px 0"></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Pedido de bonificação</th><th>Cliente</th><th class="n" title="Compras do cliente no mês (faturado − devolvido, sem IPI) → crédito = piso(compras ÷ R$ 10 mil)">Compras · crédito</th><th class="n" title="Crédito já usado por bonificações anteriores do cliente → saldo para este pedido">Já usado · saldo</th><th class="n">Bonificado</th><th>Situação</th></tr></thead><tbody id="tC10"><tr><td colspan="6" class="status">Carregando…</td></tr></tbody></table></div>
+    <h3 style="margin:16px 14px 4px">Conta-corrente por cliente <span class="nota" id="c10Res"></span></h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Vendas do mês</th><th class="n" title="Notas dos pedidos de venda do mês, sem IPI · devoluções dessas notas · base = faturado − devolvido">Faturado · devolvido · base</th><th class="n" title="Crédito = piso(base ÷ R$ 10 mil) · previsto = quando todos os pedidos de venda do mês forem faturados">Crédito · previsto</th><th class="n" title="R$ que faltam para a próxima unidade">Falta p/ +1</th><th class="n" title="Bonificações aprovadas no app + aprovadas/faturadas no TOTVS">Consumido</th><th class="n" title="Bonificações pendentes de aprovação — ainda não reservam o crédito">Pendente</th><th class="n">Saldo</th></tr></thead><tbody id="tC10Pool"><tr><td colspan="8" class="status">Carregando…</td></tr></tbody></table></div></div>
   <div class="painel"><h2>Consultar cliente <span>avaliado pelo GRUPO (grupo de clientes + mesma raiz de CNPJ) · fature o 1º pedido → busque → marque a nota → registre</span></h2>
     <div class="corpo"><div class="linha-b" style="margin-top:0">
       <input id="bCnpj" placeholder="CNPJ, código TOTVS ou parte do nome" title="CNPJ/CPF, código do cliente no TOTVS (com /loja opcional: 000594/0001) ou parte do nome (ex.: Marcos Eletro)" style="width:280px"><button class="btn pri" id="bConsultar">Buscar</button><span class="nota" style="margin-left:6px" title="SIM: lista as notas de todos os CNPJs do grupo (grupo de clientes + mesma raiz de CNPJ). NÃO: só o CNPJ escolhido.">Consultar por grupo:</span><label class="nota" style="cursor:pointer"><input type="radio" name="bModo" value="S" checked> SIM</label><label class="nota" style="cursor:pointer"><input type="radio" name="bModo" value="N"> NÃO</label><span class="status" id="bSt" style="margin:0"></span></div>
@@ -964,8 +969,8 @@ function painelNotas(forcar){
    nas interações dos usuários nos apps". Precedência: DEFINITIVA = decisão de usuário no app (erro de emissão · VPC em produtos ·
    campanha aprovada/NF ligada · justificativa = bonificação autorizada); SUGERIDA = pelos dados, sem decisão (observação do
    pedido no TOTVS, pré-avaliação da campanha); senão SEM CLASSIFICAÇÃO. Não grava nada: é calculada a cada tela. ---- */
-const NATS = {CAMP:['Campanha 10%', 'c-in'], DUZ:['Dúzia de 13', 'c-in'], VPC:['VPC em produtos', 'c-ok'], AUT:['Bonificação autorizada', 'c-av'], ERRO:['Erro de emissão', 'c-ne'], SEM:['Sem classificação', 'c-ru']};
-function naturezaBon({vpc, camp, just, erro, av, obs, duz}){
+const NATS = {CAMP:['Campanha 10%', 'c-in'], DUZ:['Dúzia de 13', 'c-in'], C10:['Campanha ACA 610', 'c-in'], VPC:['VPC em produtos', 'c-ok'], AUT:['Bonificação autorizada', 'c-av'], ERRO:['Erro de emissão', 'c-ne'], SEM:['Sem classificação', 'c-ru']};
+function naturezaBon({vpc, camp, just, erro, av, obs, duz, c10}){
   if(erro) return {k:'ERRO', def:true, por:'erro de emissão marcado no app'};
   if(vpc) return {k:'VPC', def:true, por:`aprovado como VPC em produtos nº ${vpc.id}${vpc.aprovado_por ? ' por ' + String(vpc.aprovado_por).split('@')[0] : ''}`};
   if(camp) return {k:'CAMP', def:true, por:`campanha — bonificação nº ${camp}`};
@@ -976,6 +981,9 @@ function naturezaBon({vpc, camp, just, erro, av, obs, duz}){
   if(/D[UÚ]ZIA|TREZE|\b12\s*(COM|\+|MAIS)\s*(13|1)\b/.test(t)) return {k:'DUZ', def:false, por:'observação do pedido cita a campanha Dúzia de 13'};
   // 065 (01/12/2026): conta-corrente — AMV 4126 bonificado com crédito de venda do mesmo código (a carga liga pelo SKU)
   if(duz && duz.length) return {k:'DUZ', def:!!aprDuz(duz[0]), por:aprDuz(duz[0]) ? `Dúzia de 13 aprovada no app nº ${aprDuz(duz[0]).id}` : 'AMV 4126 bonificado com crédito de venda do mesmo código (conta-corrente da dúzia)'};
+  // 070 (02/12/2026): campanha ACA 610 — a cada R$ 10 mil em compras, 1 BOOMVOX Grafite (antes da regra da campanha de 10%: "CAMPANHA DE DEZEMBRO")
+  if(c10) return {k:'C10', def:!!aprC10(c10), por:aprC10(c10) ? `campanha ACA 610 aprovada no app nº ${aprC10(c10).id}` : 'ACA 610 BOOMVOX Grafite bonificado com crédito de compras do mês (conta-corrente da campanha ACA 610)'};
+  if(c10Cita(t)) return {k:'C10', def:false, por:'observação do pedido cita a campanha ACA 610 (R$ 10 mil / BOOMVOX)'};
   if(av && av.elegivel) return {k:'CAMP', def:false, por:`pré-avaliação: elegível à campanha (${String(av.classificacao || '').toLowerCase()})`};
   if(/REATIV|CLIENTE NOVO|NOVO CLIENTE|CAMPANHA/.test(t)) return {k:'CAMP', def:false, por:'observação do pedido cita reativação / cliente novo'};
   const aut = t.match(/MOSTRU\w*|DOA[CÇ]\w*|BRINDE\w*|MARKETING|CORTESIA|AMOSTRA\w*|PREMIA\w*/);
@@ -1278,7 +1286,7 @@ let _gFiltroT = null;
 ['gFNf', 'gFPed', 'gFCli', 'gFCnpj', 'gFDe', 'gFAte'].forEach(id => { const e = $(id); if(e) e.addEventListener('input', () => { clearTimeout(_gFiltroT); _gFiltroT = setTimeout(refiltraG, 250); }); });
 if($('gFLimpa')) $('gFLimpa').onclick = () => { ['gFNf', 'gFPed', 'gFCli', 'gFCnpj', 'gFDe', 'gFAte'].forEach(id => $(id).value = ''); refiltraG(); };
 let _bFiltroT = null;
-const refiltraB = () => { if(FILA.length) desenhaFila(); desenhaDuz(); pintaNfBonif(false); pintaBonif(false); };
+const refiltraB = () => { if(FILA.length) desenhaFila(); desenhaDuz(); desenhaC10(); pintaNfBonif(false); pintaBonif(false); };
 ['bFPed', 'bFCli', 'bFCnpj', 'bFDe', 'bFAte'].forEach(id => { const e = $(id); if(e) e.addEventListener('input', () => { clearTimeout(_bFiltroT); _bFiltroT = setTimeout(refiltraB, 250); }); });
 if($('bFLimpa')) $('bFLimpa').onclick = () => { ['bFPed', 'bFCli', 'bFCnpj', 'bFDe', 'bFAte'].forEach(id => $(id).value = ''); refiltraB(); };
 if($('vFLimpa')) $('vFLimpa').onclick = () => { ['vFPed', 'vFCli', 'vFCnpj', 'vFDe', 'vFAte'].forEach(id => $(id).value = ''); pintaAbaVpc(false); };
@@ -1288,7 +1296,8 @@ const SITNB = {'BONIFICAÇÃO SEM FATURAMENTO':'tarja', 'SEM APROVAÇÃO NO APP'
                'ANULADA (DEVOLVIDA)':'c-ne',    // 024 (Silvio 20/10/2026): devolução integral por NF de entrada = nota anulada
                'VENDA DO 1º PEDIDO CANCELADA':'tarja',    // 026 (Silvio 22/10/2026): aprovação cuja venda base foi cancelada
                'VPC EM PRODUTOS':'c-ok',                  // 028 (Silvio 27/10/2026): bonificação que paga o VPC de outro pedido
-               'DÚZIA DE 13':'c-ok'};                     // 066 (Silvio 01/12/2026): pedido aprovado na Dúzia de 13 (app ou TOTVS)
+               'DÚZIA DE 13':'c-ok',                      // 066 (Silvio 01/12/2026): pedido aprovado na Dúzia de 13 (app ou TOTVS)
+               'CAMPANHA ACA 610':'c-ok'};                // 070 (Silvio 02/12/2026): pedido aprovado na campanha ACA 610 (app ou TOTVS)
 const VCANC = 'VENDA DO 1º PEDIDO CANCELADA';
 const ERRO_EMI = 'ERRO DE EMISSÃO (SEM EXPEDIÇÃO)';
 /* erro de emissão que JÁ foi à LOG em protocolo e ainda não teve o e-mail de retenção (Silvio 13/10/2026) */
@@ -1309,6 +1318,7 @@ function linhaNb(x, completa){
   const just = x.situacao === VCANC ? `<div class="nota" style="color:var(--ru)">bonificação nº ${x.bonif_id} · ${esc(x.motivo || 'venda do 1º pedido cancelada no TOTVS')}</div>`
     : x.situacao === 'VPC EM PRODUTOS' ? `<div class="nota">VPC em produtos nº ${x.vpc_id} · VPC pago de: ${esc(x.vpc_origem || '—')}</div>`
     : x.situacao === 'DÚZIA DE 13' ? `<div class="nota">pedido ${esc(x.pedido || '')} aprovado na campanha Dúzia de 13${(() => { const d = DUZP.get(x.filial + '|' + x.pedido) || DUZP.get('*|' + x.pedido); return d && d[0].pedidos_venda ? ' · crédito de ' + esc(d.map(y => y.pedidos_venda).filter(Boolean).join('; ')) : ''; })()}</div>`
+    : x.situacao === 'CAMPANHA ACA 610' ? `<div class="nota">pedido ${esc(x.pedido || '')} aprovado na campanha ACA 610 (R$ 10 mil em compras = 1 BOOMVOX Grafite)${(() => { const c = C10P.get(x.filial + '|' + x.pedido); const po = c && C10_POOL.get(c.pool); return po ? ' · compras do mês ' + fmoeda(+po.base) + ' = crédito ' + qn(po.credito) : ''; })()}</div>`
     : x.situacao === 'JUSTIFICADA' ? `<div class="nota">${esc(x.motivo || '')}</div>` : x.situacao === 'APROVADA NO APP'
     ? `<div class="nota">bonificação nº ${x.bonif_id}${x.vendas ? ' · venda: ' + esc(x.vendas) : ''}</div>` : '';
   /* PODE LIBERAR (Silvio 12/10/2026): nota que foi RETIDA (e-mail enviado) e depois ligada à venda pela Controladoria */
@@ -1509,10 +1519,10 @@ async function pintaNfBonif(recarrega = true){   // card = filtro instantâneo: 
     nfs:[x.doc, ...(String(x.vendas || '').match(/\d{6,9}/g) || [])], nome:x.nome, cod:x.cliente, cnpj:x.cnpj, data:x.emissao}, 'b'));
   const totV = NFBF.reduce((a, x) => a + +x.valor, 0) || 1;
   /* natureza da bonificação (Silvio 27/10/2026): campanha × VPC em produtos × justificadas, cada uma com valor e % */
-  const grupos = [['', 'Notas de bonificação'], ['APROVADA NO APP', `Campanha ${fmt((+P.CAMP_PCT || 0) * 100, 0)}%`], ['VPC EM PRODUTOS', 'VPC em produtos'], ['DÚZIA DE 13', 'Dúzia de 13'], ['JUSTIFICADA', 'Justificadas'],
+  const grupos = [['', 'Notas de bonificação'], ['APROVADA NO APP', `Campanha ${fmt((+P.CAMP_PCT || 0) * 100, 0)}%`], ['VPC EM PRODUTOS', 'VPC em produtos'], ['DÚZIA DE 13', 'Dúzia de 13'], ['CAMPANHA ACA 610', 'Campanha ACA 610'], ['JUSTIFICADA', 'Justificadas'],
                   ['BONIFICAÇÃO SEM FATURAMENTO', 'Sem faturamento / venda cancelada'], ['SEM APROVAÇÃO NO APP', 'Sem aprovação no app'], ['LIB', 'A liberar'], ['OK', 'Regularizadas'],
                   ['ANULADA (DEVOLVIDA)', 'Anuladas (devolvidas)']];
-  const casa = (x, k) => !k || (k === 'LIB' ? aLiberarNb(x) : k === 'OK' ? ['JUSTIFICADA', 'APROVADA NO APP', 'VPC EM PRODUTOS', 'DÚZIA DE 13', ERRO_EMI].includes(x.situacao)
+  const casa = (x, k) => !k || (k === 'LIB' ? aLiberarNb(x) : k === 'OK' ? ['JUSTIFICADA', 'APROVADA NO APP', 'VPC EM PRODUTOS', 'DÚZIA DE 13', 'CAMPANHA ACA 610', ERRO_EMI].includes(x.situacao)
     : k === 'BONIFICAÇÃO SEM FATURAMENTO' ? [k, VCANC].includes(x.situacao) : x.situacao === k);
   $('cardsNb').innerHTML = grupos.map(([k, t]) => { const l = NFBF.filter(x => casa(x, k)), v = l.reduce((a, x) => a + +x.valor, 0);
     return `<div class="kpi ${CARD_NB === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmoeda(v)} · ${fmt(v / totV * 100, 1)}%</div></div>`; }).join('');
@@ -1728,6 +1738,119 @@ function linhaFilaDuz(p, c, cnpj, duz, nat){
     <td class="nat">${chipNat(nat)}<div style="margin-top:6px">${chipPed(p)}</div></td><td>${aval}</td>
     <td class="n" style="min-width:160px"><b>${fmt(bon, 0)} un.</b><div class="nota" style="margin-top:2px">pedida (${fmoeda(+p.valor_saldo)})</div><div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">saldo ${fmt(sal, 0)} un.${conc}</div></td><td>${botaoDuz(duz)}</td></tr>`;
 }
+/* ============================================================ CAMPANHA ACA 610 — R$ 10 MIL = 1 BOOMVOX GRAFITE (070, Silvio 02/12/2026)
+   A cada R$ 10 mil em compras (faturado − devolvido, sem IPI) de pedidos de venda emitidos em C10K_INICIO..C10K_FIM, o cliente ganha
+   1 ACA 610 BOOMVOX GRAFITE (C10K_SKUS). Crédito ACUMULADO no mês por cliente (raiz do CNPJ) — não por pedido. Venda a funcionário
+   (grupo de vendas 000001) não entra. A BONIFICAÇÃO do ACA 610 Grafite consome; "Aprovar campanha ACA 610" reserva o crédito
+   (camp10k_aprov) e o banco recusa acima do saldo + tolerância (C10K_TOLERANCIA_UN). A decisão é da Controladoria — sem aviso
+   automático ao Comercial. Tabelas gravadas pela carga de hora em hora (camp10k.py); a tela lê e só aprova/cancela pelas funções. */
+let C10 = [], C10P = new Map(), C10_POOL = new Map(), C10_VENDA = [], C10_APR = new Map(), CARD_C10 = '';
+const SIT_C10 = {DENTRO:['Coberta pelo crédito', 'c-ok'], TOLERANCIA:['Dentro da tolerância', 'c-ok'], ACIMA:['Acima do crédito', 'c-ru'],
+  SEM_CREDITO:['Sem crédito', 'c-ru'], VENDA_NAO_FATURADA:['Crédito aguardando faturamento', 'c-av'],
+  EXCECAO_APROVADA:['Exceção aprovada (saldo negativo)', 'c-av'], SKU_FORA_CAMPANHA:['Sem o ACA 610 Grafite', 'c-ne'],
+  CAMPANHA_ENCERRADA:['Campanha encerrada', 'c-ne']};
+const ORD_C10 = ['CAMPANHA_ENCERRADA', 'SEM_CREDITO', 'VENDA_NAO_FATURADA', 'SKU_FORA_CAMPANHA', 'ACIMA', 'EXCECAO_APROVADA', 'TOLERANCIA', 'DENTRO'];
+const c10Cita = t => /\b10\s*\.?\s*(MIL|000)\b|\b10\s*K\b|BOOMVOX|ACA\s*610|CAMPANHA\s+(DE\s+)?DEZ/.test(String(t || '').toUpperCase());
+const c10Valor = () => +P.C10K_VALOR || 10000;
+async function carregaC10(){
+  const [r, po, ve, ap] = await Promise.all([
+    SB.from('bonif_camp10k').select('filial,pedido,pool,cliente,loja,cliente_nome,cnpj,emissao,aprov_com,obs,cita,misto,qtd_bon,nf_bon,base_pool,credito_pool,usado_antes,saldo,excesso,situacao,detalhe').order('emissao', {ascending:false}),
+    SB.from('camp10k_pool').select('pool,cliente,loja,cliente_nome,cnpj,n_vendas,vendido,faturado,devolvido,base,credito,credito_previsto,falta_prox,consumo_app,consumo_firme,consumo_pendente,saldo'),
+    SB.from('camp10k_venda').select('filial,pedido,pool,emissao,vendido,faturado,devolvido,nfs').order('emissao'),
+    SB.from('camp10k_aprov').select('id,filial_bon,pedido_bon,qtd,excesso,excecao,origem,aprovado_por,aprovado_em').eq('situacao', 'ATIVA')]);
+  C10 = r.error ? [] : (r.data || []); C10_VENDA = ve.error ? [] : (ve.data || []);
+  C10_POOL = new Map((po.error ? [] : (po.data || [])).map(x => [x.pool, x]));
+  C10_APR = new Map((ap.error ? [] : (ap.data || [])).map(a => [a.filial_bon + '|' + a.pedido_bon, a]));
+  C10P = new Map(C10.map(x => [x.filial + '|' + x.pedido, x]));
+  if(r.error && $('tC10')) $('tC10').innerHTML = `<tr><td colspan="6" class="status err">${esc(r.error.message)}</td></tr>`;
+  desenhaC10();
+}
+const aprC10 = x => x ? C10_APR.get(x.filial + '|' + x.pedido) || null : null;
+const podeAprC10 = x => APROVA && !aprC10(x) && x.aprov_com !== 'R' && ['DENTRO', 'TOLERANCIA'].includes(x.situacao)
+  && (!P.C10K_BON_FIM || String(x.emissao || '') <= P.C10K_BON_FIM);
+function botaoC10(x){
+  const a = aprC10(x);
+  if(a) return `<div class="nota" style="color:var(--ok);margin-top:4px">✓ Campanha ACA 610 ${a.origem === 'TOTVS' ? 'marcada no app — aprovada no TOTVS' : 'aprovada no app'} nº ${a.id}${a.origem !== 'TOTVS' && a.aprovado_por ? ' por ' + esc(String(a.aprovado_por).split('@')[0]) : ''} — ${fdia(String(a.aprovado_em || '').slice(0, 10))} · ${qn(a.qtd)} un.${+a.excesso ? ` (${qn(a.excesso)} acima do crédito${a.excecao ? ' — exceção, saldo do cliente negativo' : ', na tolerância'})` : ''}</div>`
+    + (APROVA && a.origem !== 'TOTVS' ? `<button class="btn" style="margin-top:4px" data-c10-canc="${a.id}">Cancelar aprovação</button>` : '');
+  return podeAprC10(x) ? `<button class="btn ver" style="margin-top:6px" data-c10-apr="${esc(x.filial + '|' + x.pedido)}" title="Reserva o crédito de compras do cliente no mês — o banco recusa acima do saldo + tolerância">Aprovar campanha ACA 610</button>` : '';
+}
+function desenhaC10(){
+  if(!$('tC10')) return;
+  const tol = +P.C10K_TOLERANCIA_UN || 0;
+  $('c10Regra').innerHTML = `a cada <b>${fmoeda(c10Valor())} em compras</b> (faturado − devolvido, sem IPI) de pedidos de venda emitidos de ${fdia(P.C10K_INICIO || '2026-12-01')} a ${fdia(P.C10K_FIM || '2026-12-31')}, o cliente ganha 1 ACA 610 BOOMVOX GRAFITE (${esc(P.C10K_SKUS || '000503B53')}) · crédito <b>acumulado no mês por cliente</b> (raiz do CNPJ) · venda a funcionário não entra · a BONIFICAÇÃO do ACA 610 Grafite consome o crédito · tolerância ${qn(tol)} un. por pedido · "Aprovar campanha ACA 610" reserva o crédito (o banco recusa acima do saldo + tolerância) · ${P.C10K_BON_FIM ? 'bonificações até ' + fdia(P.C10K_BON_FIM) : 'sem data final para as bonificações'} · atualizado de hora em hora`;
+  const todos = C10.filter(x => passaFiltro({peds:[x.pedido, ...C10_VENDA.filter(v => v.pool === x.pool).map(v => v.pedido)],
+    nfs:[...String(x.nf_bon || '').split(/,\s*/)], nome:x.cliente_nome, cod:x.cliente, cnpj:x.cnpj, data:x.emissao}, 'b'));
+  const cards = [['', 'Todos'], ...ORD_C10.map(s => [s, SIT_C10[s][0]])];
+  const tot = todos.reduce((a, x) => a + +(x.qtd_bon || 0), 0) || 1;
+  $('cardsC10').innerHTML = cards.map(([k, t]) => { const l = todos.filter(x => !k || x.situacao === k);
+    if(k && !l.length) return '';
+    const q = l.reduce((a, x) => a + +(x.qtd_bon || 0), 0);
+    return `<div class="kpi ${CARD_C10 === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmt(q, 0)} un. bonificadas · ${fmt(q / tot * 100, 1)}%</div></div>`; }).join('');
+  $('cardsC10').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_C10 = CARD_C10 === e.dataset.k ? '' : e.dataset.k; desenhaC10(); });
+  const lista = todos.filter(x => !CARD_C10 || x.situacao === CARD_C10);
+  const apr = a => a === 'A' ? chip('aprovado no TOTVS', 'c-ok') : a === 'R' ? chip('reprovado', 'c-ne') : chip('pendente de aprovação', 'c-av');
+  $('tC10').innerHTML = !lista.length ? `<tr><td colspan="6" class="status">${C10.length ? 'Nenhum pedido nesta situação.' : 'Nenhum pedido de bonificação da campanha ACA 610 ainda (desde ' + fdia(P.C10K_INICIO || '2026-12-01') + ').'}</td></tr>`
+    : lista.map(x => `<tr><td><b>${esc(x.pedido)}</b><div class="nota">${fdia(x.emissao)}</div><div style="margin-top:4px">${apr(x.aprov_com)}</div>${x.nf_bon ? `<div class="nota">NF bonificação ${esc(x.nf_bon)}</div>` : ''}${x.obs ? `<div class="nota" title="${esc(x.obs)}" style="max-width:200px">Obs.: ${esc(x.obs.length > 80 ? x.obs.slice(0, 80) + '…' : x.obs)}</div>` : ''}${botaoC10(x)}</td>
+      <td>${esc(x.cliente_nome || '')} <span class="nota">${esc(x.cliente)}/${esc(x.loja)}</span><div class="nota">${fcnpj(x.cnpj || '')}</div></td>
+      <td class="n">${x.base_pool == null ? '—' : fmoeda(+x.base_pool)}<div class="nota">crédito ${qn(x.credito_pool)}</div></td>
+      <td class="n">${qn(x.usado_antes)}<div class="nota">saldo ${qn(x.saldo)}</div></td>
+      <td class="n"><b>${qn(x.qtd_bon)}</b>${+x.excesso > 0 ? `<div class="nota" style="color:${x.situacao === 'TOLERANCIA' ? 'var(--ok)' : 'var(--ru)'}">${qn(x.excesso)} acima${x.situacao === 'TOLERANCIA' ? ' (tolerância)' : ''}</div>` : ''}</td>
+      <td>${chip(SIT_C10[x.situacao] ? SIT_C10[x.situacao][0] : x.situacao, SIT_C10[x.situacao] ? SIT_C10[x.situacao][1] : 'c-ne')}<div class="nota">${esc(x.detalhe || '')}</div></td></tr>`).join('');
+  desenhaPoolC10();
+}
+/* conta-corrente por cliente: compras do mês → crédito − consumido (aprovado no app + firme no TOTVS) = saldo · pendentes à parte */
+function desenhaPoolC10(){
+  if(!$('tC10Pool')) return;
+  const bonDe = pl => C10.filter(x => x.pool === pl && x.situacao !== 'SKU_FORA_CAMPANHA' && x.situacao !== 'CAMPANHA_ENCERRADA');
+  const linhas = [...C10_POOL.values()].map(p => ({...p, vendas:C10_VENDA.filter(v => v.pool === p.pool), bons:bonDe(p.pool)}))
+    .filter(p => passaFiltro({peds:[...p.vendas.map(v => v.pedido), ...p.bons.map(b => b.pedido)], nfs:p.vendas.flatMap(v => String(v.nfs || '').split(/,\s*/)),
+      nome:p.cliente_nome, cod:p.cliente, cnpj:p.cnpj, data:p.vendas.length ? p.vendas[0].emissao : null}, 'b'))
+    .sort((a, b) => +b.base - +a.base || String(a.cliente_nome || '').localeCompare(String(b.cliente_nome || '')));
+  const t = linhas.reduce((a, p) => ({b:a.b + +p.base, cr:a.cr + +p.credito, pv:a.pv + +p.credito_previsto, c:a.c + +p.consumo_app + +p.consumo_firme, pe:a.pe + +p.consumo_pendente, s:a.s + Math.max(+p.saldo, 0)}), {b:0, cr:0, pv:0, c:0, pe:0, s:0});
+  $('c10Res').innerHTML = `${linhas.length} cliente(s) · compras ${fmoeda(t.b)} · crédito ${fmt(t.cr, 0)} un. (previsto ${fmt(t.pv, 0)}) · consumido ${fmt(t.c, 0)} un. (${fmt(t.c / (t.cr || 1) * 100, 1)}%) · pendente ${fmt(t.pe, 0)} un. · saldo ${fmt(t.s, 0)} un. (${fmt(t.s / (t.cr || 1) * 100, 1)}%)`;
+  const ped = l => l.map(b => `${esc(b.pedido)} (${qn(b.qtd_bon)})`).join(', ');
+  $('tC10Pool').innerHTML = !linhas.length ? '<tr><td colspan="8" class="status">Nenhum cliente com compras na campanha no filtro.</td></tr>'
+    : linhas.map(p => { const firm = p.bons.filter(b => aprC10(b) || b.aprov_com === 'A'), pend = p.bons.filter(b => !aprC10(b) && b.aprov_com !== 'A');
+      return `<tr><td>${esc(p.cliente_nome || '')} <span class="nota">${esc(p.cliente || '')}/${esc(p.loja || '')}</span><div class="nota">${fcnpj(p.cnpj || '')}</div></td>
+      <td>${p.vendas.length ? p.vendas.map(v => `<div><b>${esc(v.pedido)}</b> <span class="nota">${fdia(v.emissao)} · ${+v.faturado ? fmoeda(+v.faturado - +v.devolvido) : 'pedido ' + fmoeda(+v.vendido) + ' — não faturado'}${v.nfs ? ' · NF ' + esc(v.nfs) : ''}</span></div>`).join('') : '<span class="nota">sem compras no mês</span>'}</td>
+      <td class="n">${fmoeda(+p.faturado)}${+p.devolvido ? `<div class="nota" style="color:var(--ru)">devolvido ${fmoeda(+p.devolvido)}</div>` : ''}<div class="nota">base <b>${fmoeda(+p.base)}</b></div>${+p.vendido > +p.faturado + 0.01 ? `<div class="nota">vendido ${fmoeda(+p.vendido)}</div>` : ''}</td>
+      <td class="n"><b>${qn(p.credito)}</b>${+p.credito_previsto > +p.credito ? `<div class="nota">previsto ${qn(p.credito_previsto)}</div>` : ''}</td>
+      <td class="n">${p.falta_prox == null ? '—' : fmoeda(+p.falta_prox)}</td>
+      <td class="n">${qn(+p.consumo_app + +p.consumo_firme)}${firm.length ? `<div class="nota">${ped(firm)}</div>` : ''}</td>
+      <td class="n">${+p.consumo_pendente ? qn(p.consumo_pendente) + (pend.length ? `<div class="nota">${ped(pend)}</div>` : '') : '—'}</td>
+      <td class="n"><b style="color:${+p.saldo < 0 ? 'var(--ru)' : 'inherit'}">${qn(p.saldo)}</b></td></tr>`; }).join('');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-c10-apr],[data-c10-canc]'); if(!b) return;
+  b.disabled = true;
+  if(b.dataset.c10Apr){
+    const [fil, ped] = b.dataset.c10Apr.split('|');
+    if(!confirm(`Aprovar o pedido ${ped} na campanha ACA 610 (R$ 10 mil = 1 BOOMVOX Grafite)?\n\nO crédito de compras do cliente no mês fica reservado para este pedido (não pode ser usado de novo).`)){ b.disabled = false; return; }
+    const u = await SB.rpc('camp10k_aprovar', {p_filial_bon:fil, p_pedido_bon:ped, p_obs:null});
+    if(u.error){ alert('Não aprovou: ' + u.error.message); b.disabled = false; return; }
+  } else {
+    const m = prompt('Motivo do cancelamento da aprovação (mínimo 10 caracteres):'); if(!m){ b.disabled = false; return; }
+    const u = await SB.rpc('camp10k_cancelar', {p_id:+b.dataset.c10Canc, p_motivo:m});
+    if(u.error){ alert('Não cancelou: ' + u.error.message); b.disabled = false; return; }
+  }
+  await carregaC10(); refiltraB();
+});
+function linhaFilaC10(p, c, cnpj, x, nat){
+  const s = x.situacao, sit = SIT_C10[s] || [s, 'c-ne'], tolU = +P.C10K_TOLERANCIA_UN || 0, po = C10_POOL.get(x.pool);
+  const aval = chip('CAMPANHA ACA 610 — ' + sit[0].toUpperCase(), sit[1]) +
+    `<div class="nota">compras do cliente no mês ${x.base_pool == null ? '—' : fmoeda(+x.base_pool)} · crédito ${qn(x.credito_pool)} · já usado ${qn(x.usado_antes)} · saldo ${qn(x.saldo)}${po && po.falta_prox != null ? ' · faltam ' + fmoeda(+po.falta_prox) + ' p/ +1' : ''}</div>` +
+    (x.misto ? '<div class="nota">pedido com outros produtos além do ACA 610 Grafite</div>' : '') + (x.detalhe ? `<div class="nota">${esc(x.detalhe)}</div>` : '');
+  const conc = aprC10(x) ? '' : s === 'DENTRO' ? '<div class="nota" style="color:var(--ok)">✓ coberta pelo crédito — pode aprovar</div>'
+    : s === 'TOLERANCIA' ? `<div class="nota" style="color:var(--ok)">✓ ${qn(x.excesso)} un. acima — dentro da tolerância de ${qn(tolU)} un. — pode aprovar</div>`
+    : s === 'ACIMA' ? `<div class="nota" style="color:var(--ru)">⛔ ${qn(x.excesso)} un. acima do crédito (tolerância ${qn(tolU)} un.) — a decisão é da Controladoria (aprovar no TOTVS = exceção, saldo do cliente negativo)</div>`
+    : s === 'VENDA_NAO_FATURADA' ? '<div class="nota" style="color:var(--av)">⏳ o crédito nasce com o faturamento das vendas do mês — aguardar a nota</div>'
+    : s === 'CAMPANHA_ENCERRADA' ? `<div class="nota" style="color:var(--ru);font-weight:700">⛔ REPROVAR — bonificação emitida depois do fim da campanha ACA 610${P.C10K_BON_FIM ? ' (' + fdia(P.C10K_BON_FIM) + ')' : ''}</div>`
+    : `<div class="nota" style="color:var(--ru)">⛔ ${esc(sit[0].toLowerCase())} — não aprovar</div>`;
+  return `<tr><td><b>${esc(p.pedido)}</b><div class="nota">${fdia(p.emissao)}</div>${p.obs ? `<div class="nota" title="${esc(p.obs)}" style="max-width:220px">Obs.: ${esc(p.obs.length > 90 ? p.obs.slice(0, 90) + '…' : p.obs)}</div>` : ''}</td>
+    <td>${esc(c.nome || x.cliente_nome || '')} <span class="nota">${esc(p.cliente)}/${esc(p.loja)}</span><div class="nota">${fcnpj(cnpj || '')}</div></td>
+    <td class="nat">${chipNat(nat)}<div style="margin-top:6px">${chipPed(p)}</div></td><td>${aval}</td>
+    <td class="n" style="min-width:160px"><b>${qn(x.qtd_bon)} un.</b><div class="nota" style="margin-top:2px">pedida (${fmoeda(+p.valor_saldo)})</div><div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">saldo ${qn(Math.max(+(x.saldo || 0), 0))} un.${conc}</div></td><td>${botaoC10(x)}</td></tr>`;
+}
 async function pintaFila(){
   const r = await SB.from('cli_pedido_aberto').select('*').eq('tipo', 'BON').not('status', 'in', '("REPROVADO (COMERCIAL)","REPROVADO (DESCONTO)","CANCELADO")').order('emissao', {ascending:false});
   const l = r.data || []; if(r.error){ $('tFila').innerHTML = `<tr><td colspan="6" class="status err">${esc(r.error.message)}</td></tr>`; return; }
@@ -1736,7 +1859,7 @@ async function pintaFila(){
   // JÁ CONCEDIDA (Silvio 19/10/2026): pedido cujo cliente/grupo já tem bonificação aprovada no app nesta campanha mostra a
   // aprovação (nº, valor, NF de venda usada e NF de bonificação, se emitida) — e não uma nova pré-avaliação
   const [bc, bn, bv] = await Promise.all([SB.from('bonif_campanha').select('*').order('id', {ascending:false}),
-    SB.from('bonif_nota').select('bonif_id,doc,serie,emissao,valor'), SB.from('bonif_nf_vinculo').select('*'), carregaVpcs(), carregaVnp(), carregaDuz()]);
+    SB.from('bonif_nota').select('bonif_id,doc,serie,emissao,valor'), SB.from('bonif_nf_vinculo').select('*'), carregaVpcs(), carregaVnp(), carregaDuz(), carregaC10()]);
   const BC = (bc.data || []).filter(b => !P.CAMP_INICIO || (b.data_nota >= P.CAMP_INICIO && b.data_nota <= P.CAMP_FIM)), BN = bn.data || [], BV = bv.data || [];   // só a campanha vigente
   const nome = new Map((cad.data || []).map(x => [x.cod + '|' + x.loja, x]));
   const fat = await SB.from('cli_pedido_aberto').select('pedido,cliente,loja,emissao,valor_saldo,status,fin_obs').eq('tipo', 'FAT').in('cliente', [...new Set(l.map(x => x.cliente))]);
@@ -1747,6 +1870,9 @@ async function pintaFila(){
     let duz = DUZP.get(p.filial + '|' + p.pedido) || DUZP.get('*|' + p.pedido) || null;   // 064/065: Dúzia de 13 = regra própria
     if(duz && duz[0].misto && !duzCita(p.obs)) duz = null;                                // pedido com outros produtos, sem citar a dúzia: avaliação dos 10%
     if(duz) return {p, c, cnpj, av:null, notas:[], ja:null, duz, fat:fatDe(p.cliente + '|' + p.loja)};
+    let c10 = C10P.get(p.filial + '|' + p.pedido) || null;                                // 070: campanha ACA 610 = regra própria
+    if(c10 && (c10.situacao === 'SKU_FORA_CAMPANHA' || (c10.misto && !c10Cita(p.obs)))) c10 = null;   // sem o ACA 610 ou misto sem citar: avaliação dos 10%
+    if(c10) return {p, c, cnpj, av:null, notas:[], ja:null, c10, fat:fatDe(p.cliente + '|' + p.loja)};
     if(cnpj){
       const n = await notasCnpj(cnpj);
       const ids = new Set((n.data || []).filter(x => x.usada_em).map(x => +x.usada_em));
@@ -1767,8 +1893,9 @@ async function pintaFila(){
   FILA = linhas; desenhaFila();
 }
 let FILA = [], CARD_FILA = '', CARD_NATF = '';
-function classeFila({p, cnpj, av, ja, duz}){
+function classeFila({p, cnpj, av, ja, duz, c10}){
   if(duz) return 'DZ';                                // 064: campanha Dúzia de 13 (avaliada pela regra da dúzia)
+  if(c10) return 'C10';                               // 070: campanha ACA 610 (R$ 10 mil = 1 BOOMVOX Grafite)
   if(vpcDoPedido(p.filial, p.pedido)) return 'VPC';   // 028: aprovado como VPC em produtos (fora da campanha)
   if(ja) return 'JA';
   const pedido = +p.valor_saldo, max = av && av.elegivel ? +av.bonificacao : null, maxTol = max === null ? null : max * (1 + (+P.BONIF_TOLERANCIA || 0));
@@ -1777,13 +1904,13 @@ function classeFila({p, cnpj, av, ja, duz}){
 function desenhaFila(){
   const FL = FILA.filter(x => passaFiltro({peds:[x.p.pedido, ...obsVpc(x.p.obs).refs, ...(x.fat || []).map(f => f.pedido)],
     nfs:(x.notas || []).map(n => n.doc), nome:x.c.nome, cod:x.p.cliente, cnpj:x.cnpj, data:x.p.emissao}, 'b'));
-  const grupos = [['', 'Aguardando aprovação'], ['OK', 'Elegível — dentro do limite'], ['AC', 'Elegível — acima da tolerância'], ['NE', 'Não elegível'], ['SV', 'Sem venda na campanha'], ['JA', 'Já concedida no app'], ['VPC', 'VPC em produtos (aprovado)'], ['DZ', 'Dúzia de 13']];
+  const grupos = [['', 'Aguardando aprovação'], ['OK', 'Elegível — dentro do limite'], ['AC', 'Elegível — acima da tolerância'], ['NE', 'Não elegível'], ['SV', 'Sem venda na campanha'], ['JA', 'Já concedida no app'], ['VPC', 'VPC em produtos (aprovado)'], ['DZ', 'Dúzia de 13'], ['C10', 'Campanha ACA 610']];
   const tot = FL.reduce((a, x) => a + +x.p.valor_saldo, 0) || 1;
   $('cardsFila').innerHTML = grupos.map(([k, t]) => { const l = FL.filter(x => !k || classeFila(x) === k), v = l.reduce((a, x) => a + +x.p.valor_saldo, 0);
     return `<div class="kpi ${CARD_FILA === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmoeda(v)} · ${fmt(v / tot * 100, 1)}%</div></div>`; }).join('');
   $('cardsFila').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_FILA = CARD_FILA === e.dataset.k ? '' : e.dataset.k; desenhaFila(); });
   /* natureza automática por pedido (28/10/2026) — cards próprios, também filtro */
-  const natF = x => x._nat || (x._nat = naturezaBon({vpc:vpcDoPedido(x.p.filial, x.p.pedido), camp:x.ja ? x.ja.bx.id : null, av:x.av, obs:x.p.obs, duz:x.duz}));
+  const natF = x => x._nat || (x._nat = naturezaBon({vpc:vpcDoPedido(x.p.filial, x.p.pedido), camp:x.ja ? x.ja.bx.id : null, av:x.av, obs:x.p.obs, duz:x.duz, c10:x.c10}));
   FL.forEach(x => { x._nat = null; natF(x); });
   const base = FL.filter(x => !CARD_FILA || classeFila(x) === CARD_FILA), totN = base.reduce((a, x) => a + +x.p.valor_saldo, 0) || 1;
   $('cardsNatF').innerHTML = Object.entries(NATS).map(([k, [t]]) => { const l = base.filter(x => natF(x).k === k), d = l.filter(x => natF(x).def).length, v = l.reduce((a, x) => a + +x.p.valor_saldo, 0);
@@ -1791,8 +1918,9 @@ function desenhaFila(){
   $('cardsNatF').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_NATF = CARD_NATF === e.dataset.k ? '' : e.dataset.k; desenhaFila(); });
   const lista = base.filter(x => !CARD_NATF || natF(x).k === CARD_NATF);
   if(!lista.length){ $('tFila').innerHTML = '<tr><td colspan="6" class="status">Nenhum pedido nesta situação.</td></tr>'; return; }
-  $('tFila').innerHTML = lista.map(({p, c, cnpj, av, notas, fat, ja, _nat, duz}) => {
+  $('tFila').innerHTML = lista.map(({p, c, cnpj, av, notas, fat, ja, _nat, duz, c10}) => {
     if(duz) return linhaFilaDuz(p, c, cnpj, duz, _nat);
+    if(c10) return linhaFilaC10(p, c, cnpj, c10, _nat);
     const pedido = +p.valor_saldo, max = ja ? Math.max(ja.g.saldo, 0) : av && av.elegivel ? +av.bonificacao : null, tol = +P.BONIF_TOLERANCIA || 0, maxTol = max === null ? null : max * (1 + tol);
     if(ja) notas = ja.vendas;
     const vpc = vpcDoPedido(p.filial, p.pedido);
