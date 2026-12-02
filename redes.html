@@ -946,7 +946,19 @@ function ligaPdf(alvo){ (alvo || document).querySelectorAll('[data-pdf]').forEac
 
 /* baixa automática (Silvio 10/10/2026): a Controladoria não precisa clicar — confere ao abrir a aba e logo após registrar;
    a rotina de hora em hora também confere */
-async function confereAuto(){ if(APROVA){ const u = await SB.rpc('bonif_conferir'); if(u.error) console.warn(u.error.message); } }
+async function confereAuto(){ if(APROVA){ const u = await SB.rpc('bonif_conferir'); if(u.error) console.warn(u.error.message);
+  else if(u.data && Object.values(u.data).some(v => +v > 0)) PAINEL_NB = null; } }   // ligou/desligou nota: o painel de notas muda
+/* PAINEL DE NOTAS — memória da sessão (Silvio 02/12/2026, tráfego e velocidade): o painel só é refeito quando chega dado novo
+   (sinalDados), quando a conferência automática liga/desliga nota ou depois de uma ação na tela (registrar, aprovar, justificar,
+   liberar — essas chamam pintaNfBonif() e forçam). Abrir a aba e trocar de filtro reaproveitam o último resultado. */
+const RPC_PAINEL = 'bonif_nf_painel_v2';   // 068 (02/12/2026): v2 = 172 notas idênticas à antiga, todas as colunas; 3,7 s → 0,3 s
+let PAINEL_NB = null; var SINAL_NB = null;   // SINAL_NB = último sinalDados visto (atualizado em confereMudanca)
+function painelNotas(forcar){
+  if(!forcar && PAINEL_NB && PAINEL_NB.sinal === SINAL_NB) return PAINEL_NB.p;
+  const p = SB.rpc(RPC_PAINEL, {p_cnpj:null}).then(r => { if(r.error) PAINEL_NB = null; return r; });
+  PAINEL_NB = {p, sinal:SINAL_NB};
+  return p;
+}
 
 /* ---- NATUREZA DA BONIFICAÇÃO — AUTOMÁTICA (Silvio 28/10/2026): "classificação no pedido de bonificação, automática, com base
    nas interações dos usuários nos apps". Precedência: DEFINITIVA = decisão de usuário no app (erro de emissão · VPC em produtos ·
@@ -1142,7 +1154,7 @@ async function pintaAbaVpc(recarrega = true){
     $('vSt').textContent = 'Carregando…';
     const [, bon, nb, pv, cad0] = await Promise.all([carregaVpcs(),
       SB.from('cli_pedido_aberto').select('*').eq('tipo', 'BON').not('status', 'in', '("REPROVADO (COMERCIAL)","REPROVADO (DESCONTO)","CANCELADO")'),
-      SB.rpc('bonif_nf_painel', {p_cnpj:null}),
+      painelNotas(false),
       todas(() => SB.from('cli_pedido_vpc').select('*').order('emissao', {ascending:false}).order('pedido')),
       SB.from('bonif_vpc_origem').select('*')]);
     const nd = await SB.from('cli_vpc_nd').select('*').order('emissao', {ascending:false});   // 029: ND/título 2168 (sem a migração = vazio)
@@ -1490,7 +1502,7 @@ async function pintaNfBonif(recarrega = true){   // card = filtro instantâneo: 
   $('nbBloco').style.display = '';
   if(recarrega || !NFB.length){
     await Promise.all([carregaFinObs(), carregaVpcs(), carregaObsNf()]); pintaVpc();
-    const r = await SB.rpc('bonif_nf_painel', {p_cnpj:null}); if(r.error){ $('tNb').innerHTML = `<tr><td colspan="7" class="status err">${esc(r.error.message)}</td></tr>`; return; }
+    const r = await painelNotas(recarrega === true); if(r.error){ $('tNb').innerHTML = `<tr><td colspan="7" class="status err">${esc(r.error.message)}</td></tr>`; return; }
     NFB = r.data || [];
   }
   const NFBF = NFB.filter(x => passaFiltro({peds:[x.pedido, ...(x.pedidos_fat || []).map(p => p.pedido)],
@@ -1521,7 +1533,7 @@ async function nfBonifGrupo(){
   if(!(E_ADM || VE_GERENTE())) return;
   if(!FINOBS.size) await carregaFinObs();
   if(!OBSNF.size) await carregaObsNf();
-  const r = await SB.rpc('bonif_nf_painel', {p_cnpj:CNPJ_B}); const l = r.error ? [] : (r.data || []);
+  const r = await SB.rpc(RPC_PAINEL, {p_cnpj:CNPJ_B}); const l = r.error ? [] : (r.data || []);
   $('bNfGrupoP').style.display = l.length ? '' : 'none';
   NFB_G = l; $('bNfGrupo').innerHTML = l.map(x => linhaNb(x, false)).join(''); ligaBotoesNb($('bNfGrupo'), () => NFB_G);
 }
@@ -2066,7 +2078,7 @@ function vaiPara(t){
   document.querySelectorAll('#grupos button').forEach(b => b.classList.toggle('on', b.dataset.grupo === g));
   document.querySelectorAll('#subnav button').forEach(b => { b.classList.toggle('on', b.dataset.tela === t); b.classList.toggle('fora', b.dataset.grupo !== g); });
   document.querySelectorAll('.tela').forEach(s => s.classList.toggle('on', s.id === 'tela-' + t));
-  if(t === 'acomp') pintaAc(); if(t === 'ordens') pintaOr(); if(t === 'regras') pintaRegras(); if(t === 'param') pintaPar(); if(t === 'nova') valida(); if(t === 'vpc') pintaAbaVpc(); if(t === 'bonif'){ pintaCarga(); pintaFila(); confereAuto().then(() => { pintaBonif(); pintaNfBonif(); }); } }
+  if(t === 'acomp') pintaAc(); if(t === 'ordens') pintaOr(); if(t === 'regras') pintaRegras(); if(t === 'param') pintaPar(); if(t === 'nova') valida(); if(t === 'vpc') pintaAbaVpc(); if(t === 'bonif'){ pintaCarga(); pintaFila(); confereAuto().then(() => { pintaBonif(); pintaNfBonif('aba'); }); } }   // 'aba' = memória do painel (02/12/2026)
 document.querySelectorAll('#subnav button').forEach(b => b.onclick = () => vaiPara(b.dataset.tela));
 document.querySelectorAll('#grupos button').forEach(b => b.onclick = () =>
   vaiPara(ULT_ABA[b.dataset.grupo] || document.querySelector(`#subnav button[data-grupo="${b.dataset.grupo}"]`).dataset.tela));
@@ -2168,7 +2180,7 @@ async function atualizaTela(){
   const t = abaAberta(), y = window.scrollY;
   try {
     marcaAtualizacao();
-    if(t === 'bonif'){ await confereAuto(); await Promise.all([pintaCarga(), pintaFila(), pintaBonif(), pintaNfBonif()]); }
+    if(t === 'bonif'){ await confereAuto(); await Promise.all([pintaCarga(), pintaFila(), pintaBonif(), pintaNfBonif('aba')]); }   // 'aba' = usa a memória
     if(t === 'vpc') await pintaAbaVpc();
     else if(t === 'sol' || t === 'acomp' || t === 'ordens'){
       await carrega(); VENDAS = new Map(); pintaSol();
@@ -2209,8 +2221,8 @@ async function confereMudanca(){
   if(document.hidden) return;
   try {
     const s = await sinalDados(); if(s === null) return;
-    if(_sinal === null){ _sinal = s; return; }
-    if(s !== _sinal){ _mudou = true; _sinal = s; NOTAS_CNPJ.clear(); }
+    if(_sinal === null){ _sinal = s; if(PAINEL_NB) PAINEL_NB.sinal = s; SINAL_NB = s; return; }
+    if(s !== _sinal){ _mudou = true; _sinal = s; NOTAS_CNPJ.clear(); SINAL_NB = s; }
   } catch(_){}
   if(_mudou && !telaOcupada()){ _mudou = false; atualizaTela(); }
 }
