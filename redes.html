@@ -192,7 +192,7 @@
     <div class="cards" id="cardsFila" style="margin:10px 14px 0"></div>
     <div class="cards" id="cardsNatF" style="margin:8px 14px 0"></div>
     <div class="tbl-wrap"><table><thead><tr><th>Pedido</th><th>Cliente</th><th title="Natureza da bonificação, automática: definitiva = decisão de usuário no app (aprovação, justificativa); sugerida (tracejada) = pela observação do pedido ou pela pré-avaliação. Abaixo, a situação do pedido no TOTVS">Natureza ·<br>situação TOTVS</th><th>Pré-avaliação</th><th class="n" title="Bonificação pedida = saldo do pedido de bonificação, sem IPI · Máximo = 10% da(s) nota(s) do 1º pedido, sem IPI">Pedida × máximo</th><th></th></tr></thead><tbody id="tFila"><tr><td colspan="6" class="status">Carregando…</td></tr></tbody></table></div></div>
-  <div class="painel" id="duzP"><h2>Campanha Dúzia de 13 <span>só o VENT AMV 4126 TURBO BLACK 50CM MESA (110V e 220V) · a VENDA gera o crédito: a cada 12 faturadas, 1 bonificada, por pedido e por código (a sobra não acumula) · a BONIFICAÇÃO do mesmo código e cliente consome — a venda citada na observação primeiro, depois a mais antiga com saldo · "Aprovar Dúzia de 13" reserva o crédito (o banco recusa acima do saldo + tolerância) · atualizado de hora em hora</span></h2>
+  <div class="painel" id="duzP"><h2>Campanha Dúzia de 13 <span><b>ENCERRADA em 30/11/2026</b> — valem só os pedidos de venda e de bonificação emitidos até essa data · só o VENT AMV 4126 TURBO BLACK 50CM MESA (110V e 220V) · a VENDA gera o crédito: a cada 12 faturadas, 1 bonificada, por pedido e por código (a sobra não acumula) · a BONIFICAÇÃO do mesmo código e cliente consome — a venda citada na observação primeiro, depois a mais antiga com saldo · "Aprovar Dúzia de 13" reserva o crédito (o banco recusa acima do saldo + tolerância) · atualizado de hora em hora</span></h2>
     <div class="cards" id="cardsDuz" style="margin:10px 14px 0"></div>
     <div class="tbl-wrap"><table><thead><tr><th>Pedido de bonificação</th><th>Cliente</th><th>Crédito usado (venda · NF)</th><th>Produto</th><th class="n" title="Faturado do mesmo código nas vendas do cliente desde o início da campanha → crédito = piso(faturado ÷ 12), por venda">Faturado · crédito</th><th class="n" title="Crédito já usado por bonificações anteriores do cliente → saldo para este pedido">Já usado · saldo</th><th class="n">Bonificado</th><th>Situação</th></tr></thead><tbody id="tDuz"><tr><td colspan="8" class="status">Carregando…</td></tr></tbody></table></div>
     <h3 style="margin:16px 14px 4px">Conta-corrente de crédito por venda <span class="nota" id="duzCredRes"></span></h3>
@@ -1605,8 +1605,9 @@ let DUZ = [], DUZP = new Map(), CARD_DUZ = '', DUZ_CRED = [], DUZ_CONS = [], DUZ
 const SIT_DUZ = {DENTRO:['Coberta pelo crédito', 'c-ok'], TOLERANCIA:['Dentro da tolerância', 'c-ok'], ACIMA:['Acima do crédito', 'c-ru'],
   SEM_CREDITO:['Sem crédito', 'c-ru'], VENDA_NAO_FATURADA:['Crédito aguardando faturamento', 'c-av'],
   SKU_FORA_CAMPANHA:['Produto fora da campanha', 'c-ne'], BONIF_COMO_VENDA:['Bonificação lançada como venda', 'c-ne'],
-  EXCECAO_APROVADA:['Exceção aprovada (abatida da venda)', 'c-av']};   // 066: aprovada no TOTVS acima do crédito — abatida da venda anterior
-const ORD_DUZ = ['SEM_CREDITO', 'VENDA_NAO_FATURADA', 'SKU_FORA_CAMPANHA', 'ACIMA', 'EXCECAO_APROVADA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
+  EXCECAO_APROVADA:['Exceção aprovada (abatida da venda)', 'c-av'],
+  CAMPANHA_ENCERRADA:['Campanha encerrada', 'c-ne']};   // 067 (Silvio 02/12/2026): bonificação emitida depois do fim da campanha   // 066: aprovada no TOTVS acima do crédito — abatida da venda anterior
+const ORD_DUZ = ['CAMPANHA_ENCERRADA', 'SEM_CREDITO', 'VENDA_NAO_FATURADA', 'SKU_FORA_CAMPANHA', 'ACIMA', 'EXCECAO_APROVADA', 'BONIF_COMO_VENDA', 'TOLERANCIA', 'DENTRO'];
 const VINC_DUZ = {OBS:'venda citada na observação', SKU:'achada pelo código (a observação não cita a venda)', APP:'vínculo da aprovação no app'};
 const sitPedDuz = rows => ORD_DUZ.find(s => rows.some(x => x.situacao === s)) || 'DENTRO';
 const qn = v => v === null || v === undefined ? '—' : fmt(+v, 0);
@@ -1623,7 +1624,9 @@ async function carregaDuz(){
   desenhaDuz();
 }
 const aprDuz = x => DUZ_APR.get(x.filial + '|' + x.pedido) || null;
-const podeAprDuz = rs => APROVA && !aprDuz(rs[0]) && rs[0].aprov_com !== 'R' && ['DENTRO', 'TOLERANCIA'].includes(sitPedDuz(rs.filter(x => x.ventilador)));
+const duzFim = () => P.DUZIA_FIM || '2026-11-30';   // 067 (Silvio 02/12/2026): campanha encerrada — vale o pedido emitido até esta data
+const podeAprDuz = rs => APROVA && !aprDuz(rs[0]) && rs[0].aprov_com !== 'R' && String(rs[0].emissao || '') <= duzFim()
+  && ['DENTRO', 'TOLERANCIA'].includes(sitPedDuz(rs.filter(x => x.ventilador)));
 function botaoDuz(rs){
   const a = aprDuz(rs[0]);
   if(a) return `<div class="nota" style="color:var(--ok);margin-top:4px">✓ Dúzia ${a.origem === 'TOTVS' ? 'marcada no app — aprovada no TOTVS' : 'aprovada no app'} nº ${a.id}${a.origem !== 'TOTVS' && a.aprovado_por ? ' por ' + esc(String(a.aprovado_por).split('@')[0]) : ''} — ${fdia(String(a.aprovado_em || '').slice(0, 10))} · ${qn(a.qtd)} un.${+a.excesso ? ` (${qn(a.excesso)} acima do crédito${a.excecao ? ' — exceção abatida da venda anterior' : ', na tolerância'})` : ''}</div>`
@@ -1706,6 +1709,7 @@ function linhaFilaDuz(p, c, cnpj, duz, nat){
     : s === 'TOLERANCIA' ? `<div class="nota" style="color:var(--ok)">✓ ${qn(exc)} un. acima — dentro da tolerância de ${qn(tolU)} un. — pode aprovar</div>`
     : s === 'ACIMA' ? `<div class="nota" style="color:var(--ru)">⛔ ${qn(exc)} un. acima do crédito (tolerância ${qn(tolU)} un.) — NÃO aprovar o excedente · a Controladoria avisa o Comercial para ajustar o pedido com o representante</div>`
     : s === 'VENDA_NAO_FATURADA' ? '<div class="nota" style="color:var(--av)">⏳ o crédito nasce com o faturamento da venda — aguardar a nota</div>'
+    : s === 'CAMPANHA_ENCERRADA' ? `<div class="nota" style="color:var(--ru);font-weight:700">⛔ REPROVAR — campanha Dúzia de 13 encerrada em ${fdia(duzFim())}; bonificação emitida depois do fim não entra na campanha (só indicação no app, sem e-mail)</div>`
     : `<div class="nota" style="color:var(--ru)">⛔ ${esc(SIT_DUZ[s][0].toLowerCase())} — não aprovar</div>`;
   return `<tr><td><b>${esc(p.pedido)}</b><div class="nota">${fdia(p.emissao)}</div>${p.obs ? `<div class="nota" title="${esc(p.obs)}" style="max-width:220px">Obs.: ${esc(p.obs.length > 90 ? p.obs.slice(0, 90) + '…' : p.obs)}</div>` : ''}</td>
     <td>${esc(c.nome || duz[0].cliente_nome || '')} <span class="nota">${esc(p.cliente)}/${esc(p.loja)}</span><div class="nota">${fcnpj(cnpj || '')}</div></td>
