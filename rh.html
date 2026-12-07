@@ -58,6 +58,8 @@
   .tri{color:#E0A100;font-size:15px;line-height:1}
   .sev{display:inline-block;padding:1px 8px;border-radius:99px;font:700 10px var(--sans);letter-spacing:.08em;text-transform:uppercase}
   .sev.alta{background:var(--alta-bg);color:var(--alta)} .sev.media{background:var(--warn-bg);color:var(--warn)} .sev.baixa{background:var(--baixa-bg);color:var(--baixa)}
+  .painel h2 .xls{float:right;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;font:600 11px var(--sans);padding:3px 9px;color:var(--ink);letter-spacing:0;text-transform:none}
+  .painel h2 .xls:hover{border-color:var(--accent);color:var(--accent)}
   .tag{display:inline-block;padding:0 7px;border-radius:5px;background:#F1F0ED;font:600 11px var(--sans);color:#3D4046;margin-right:4px}
   .nota{font-size:12.5px;color:var(--muted);margin:8px 2px 0}
   .aviso{background:var(--warn-bg);border:1px solid #F5D98B;color:#6B4E00;border-radius:10px;padding:10px 14px;font-size:13px;margin-top:14px}
@@ -101,6 +103,7 @@
 </header>
 <nav id="abas">
   <button data-t="mes" class="on">Visão do mês</button>
+  <button data-t="dep">Por departamento</button>
   <button data-t="evol">Evolução &amp; acumulado</button>
   <button data-t="pessoas">Colaboradores</button>
   <button data-t="audit">Auditoria ⚠️</button>
@@ -136,6 +139,18 @@
     </div>
   </section>
 
+  <!-- ===================== POR DEPARTAMENTO (Silvio 07/12/2026) ===================== -->
+  <section class="tela" id="t-dep">
+    <div class="filtros">
+      <span class="rot">Período</span><select id="selDepPer"></select>
+      <span class="rot">Agrupar por</span><div class="chips" id="chipsDepG"></div>
+      <span class="nota" style="margin:0">Clique numa linha para ver as pessoas e os alertas do grupo</span>
+    </div>
+    <div class="cards" id="cardsDep"></div>
+    <div class="painel rolar" id="listaDep"></div>
+    <div class="painel rolar" id="detDep" hidden></div>
+  </section>
+
   <!-- ===================== EVOLUÇÃO ===================== -->
   <section class="tela" id="t-evol">
     <div class="painel"><h2>Quadro ativo e folha bruta por mês <small>barras = pessoas ativas · linha = folha bruta (todos os tipos de folha)</small></h2>
@@ -163,6 +178,7 @@
     </div>
     <div class="cards" id="cardsAudit"></div>
     <div class="aviso" id="avisoAudit"></div>
+    <div class="painel rolar" id="auditDep"></div>
     <div class="painel rolar" id="listaAudit"></div>
     <div class="painel" id="testes"></div>
   </section>
@@ -218,7 +234,7 @@ const TESTES = {
 };
 let D = null;            // base inteira
 let F = [];              // linhas de folha decodificadas
-const est = { comp:null, fil:new Set(), q:'', area:new Set(), dep:new Set(), fun:new Set(), card:'hc', sit:'ativos', anoA:'', sev:'', testeA:'', vTipo:'MENSAL', vBase:'0', ordem:{} };
+const est = { comp:null, fil:new Set(), q:'', area:new Set(), dep:new Set(), fun:new Set(), card:'hc', sit:'ativos', anoA:'', sev:'', testeA:'', vTipo:'MENSAL', vBase:'0', ordem:{}, depPer:'', depG:'secao', depSel:null };
 const NORM = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 let PM = null;           // pessoas que casam com a busca digitada (null = sem busca)
 // filtro GLOBAL de uma linha da folha: busca (nome/matrícula) + departamento + função + filial
@@ -353,11 +369,18 @@ function montaFiltros(){
     multi('msDep', 'Departamento', Object.keys(cD).sort().map(s => [s, s, cD[s].size + ' pessoas']), 'dep');
     multi('msFun', 'Função', Object.keys(cF).filter(Boolean).sort().map(s => [s, s, cF[s].size + ' pessoas']), 'fun');
   };
-  montaMultis();
+  montaMultis(); window.__montaMultis = montaMultis;
   let tmr = null;
   $('fq').oninput = e => { clearTimeout(tmr); tmr = setTimeout(() => { est.q = e.target.value; aplicaBusca(); desenha(); }, 250); };
   $('flimpa').onclick = () => { est.q = ''; PM = null; $('fq').value = ''; ['area', 'dep', 'fun', 'fil'].forEach(k => est[k].clear());
     chipsFilial(filiais); montaMultis(); desenha(); };
+  // POR DEPARTAMENTO: período = competência ou acumulado do ano; agrupar por departamento ou área
+  const anosF = [...new Set(comps.map(c => c.slice(0, 4)))].sort().reverse();
+  est.depPer = est.comp;
+  $('selDepPer').innerHTML = '<optgroup label="Competência">' + comps.slice().reverse().map(c => `<option value="${c}">${MC(c)}</option>`).join('') + '</optgroup>' +
+    '<optgroup label="Acumulado do ano">' + anosF.map(a => `<option value="A${a}">${a} · acumulado</option>`).join('') + '</optgroup>';
+  $('selDepPer').onchange = e => { est.depPer = e.target.value; est.depSel = null; desenhaDep(); };
+  chips('chipsDepG', [['secao', 'Departamento'], ['area', 'Área (gestor)']], 'depG', () => { est.depSel = null; desenhaDep(); });
   chips('chipsSit', [['ativos', 'Ativos na última folha'], ['desligados', 'Desligados'], ['todos', 'Todos']], 'sit', desenhaPessoas);
   const anos = [...new Set(D.alertas.map(a => a.comp.slice(0, 4)))].sort().reverse();
   chips('chipsAnoA', [['', 'Todos'], ...anos.map(a => [a, a])], 'anoA', desenhaAudit);
@@ -379,7 +402,7 @@ function desenha(){
   if (ativo) { const ps = new Set(F.filter(passa).map(l => l.p));
     $('fconta').innerHTML = `Filtro ativo: <b>${R0(ps.size)}</b> colaborador(es) · vale para todas as abas`; }
   else $('fconta').textContent = R0(D.meta.dic.pessoa.length) + ' colaboradores na base';
-  desenhaMes(); desenhaEvol(); desenhaPessoas(); desenhaAudit(); if ($('t-verbas').classList.contains('on')) desenhaVerbas(); desenhaPJ(); desenhaFontes();
+  desenhaMes(); desenhaDep(); desenhaEvol(); desenhaPessoas(); desenhaAudit(); if ($('t-verbas').classList.contains('on')) desenhaVerbas(); desenhaPJ(); desenhaFontes();
 }
 
 // tabela genérica com ordenação por clique no cabeçalho
@@ -388,7 +411,8 @@ function tabela(el, titulo, cols, linhas, opc = {}){
   if (o) linhas = linhas.slice().sort((a, b) => { const x = a[o.i], y = b[o.i]; const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? '')); return o.d * r; });
   const lim = opc.limite || 400, cortado = linhas.length > lim;
   const fmt = (c, v, l) => c.f ? c.f(v, l) : (c.n ? R(v) : esc(v));
-  $(el).innerHTML = `<h2>${titulo}${opc.sub ? ` <small>${opc.sub}</small>` : ''}</h2>` + (linhas.length ? `<div class="rolar"><table><thead><tr>${cols.map((c, i) =>
+  TB[el] = { titulo, cols, linhas, opc };                     // para o Excel (Silvio 07/12/2026): a tabela inteira, na ordem da tela
+  $(el).innerHTML = `<h2>${linhas.length ? `<button type="button" class="xls" data-el="${el}" title="Baixar esta tabela inteira em Excel (todas as linhas, na ordem da tela)">⬇ Excel</button>` : ''}${titulo}${opc.sub ? ` <small>${opc.sub}</small>` : ''}</h2>` + (linhas.length ? `<div class="rolar"><table><thead><tr>${cols.map((c, i) =>
       `<th class="${c.n ? 'n' : ''}" data-i="${i}">${c.t}${o && o.i === i ? (o.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>${
       linhas.slice(0, lim).map((l, j) => `<tr${opc.clic ? ` class="clic" data-j="${j}"` : ''}>${cols.map((c, i) => `<td class="${c.n ? 'n' : ''}">${fmt(c, l[i], l)}</td>`).join('')}</tr>`).join('')
     }</tbody>${opc.total ? `<tfoot><tr>${opc.total.map((v, i) => `<td class="${cols[i] && cols[i].n ? 'n' : ''}">${v}</td>`).join('')}</tr></tfoot>` : ''}</table></div>` +
@@ -396,6 +420,69 @@ function tabela(el, titulo, cols, linhas, opc = {}){
   $(el).querySelectorAll('th').forEach(th => th.onclick = () => { const i = +th.dataset.i; const a = est.ordem[k];
     est.ordem[k] = { i, d: a && a.i === i ? -a.d : (cols[i].n ? -1 : 1) }; tabela(el, titulo, cols, linhas, opc); });
   if (opc.clic) $(el).querySelectorAll('tr.clic').forEach(tr => tr.onclick = () => opc.clic(linhas[+tr.dataset.j]));
+  const bx = $(el).querySelector('h2 .xls'); if (bx) bx.onclick = e => { e.stopPropagation(); exportaTabela(el); };
+}
+
+// ---------------------------------------------------------------- EXCEL (.xlsx nativo, sem biblioteca — mesmo gerador da Curva de venda)
+const TB = {};
+function xmlEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function colLetra(n){ let s=''; while(n>0){ const r=(n-1)%26; s=String.fromCharCode(65+r)+s; n=(n-r-1)/26; } return s; }
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}return t;})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRCT[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipar(arquivos){
+  const enc=new TextEncoder(); const partes=[], central=[]; let off=0;
+  const u16=v=>[v&255,(v>>8)&255], u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255];
+  for(const a of arquivos){
+    const nb=enc.encode(a.nome), crc=crc32(a.dados), n=a.dados.length;
+    const lh=[].concat(u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(crc),u32(n),u32(n),u16(nb.length),u16(0));
+    partes.push(new Uint8Array(lh), nb, a.dados);
+    central.push([].concat(u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(crc),u32(n),u32(n),u16(nb.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(off)), nb);
+    off += lh.length + nb.length + n;
+  }
+  const cdIni=off; const cdPart=[];
+  for(let i=0;i<central.length;i+=2){ const h=new Uint8Array(central[i]); cdPart.push(h, central[i+1]); off+=h.length+central[i+1].length; }
+  const eocd=new Uint8Array([].concat(u32(0x06054b50),u16(0),u16(0),u16(arquivos.length),u16(arquivos.length),u32(off-cdIni),u32(cdIni),u16(0)));
+  const todos=[...partes,...cdPart,eocd]; let tot=0; todos.forEach(p=>tot+=p.length);
+  const out=new Uint8Array(tot); let p=0; todos.forEach(b=>{out.set(b,p);p+=b.length;}); return out;
+}
+const semTag = h => { const d = document.createElement('div'); d.innerHTML = String(h ?? ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
+const hojeArq = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+// texto da tela → número quando for número no formato brasileiro ("1.234,56", "39,2%", "R$ 848.212")
+function celulaXls(v){
+  if (typeof v === 'number') return isFinite(v) ? { n:v } : { s:'' };
+  const t = semTag(v), m = t.replace(/^R\$\s*/, '').replace(/^⚠️\s*/, '');
+  if (/^-?\d{1,3}(\.\d{3})*(,\d+)?%$/.test(m)) return { n:+m.slice(0, -1).replace(/\./g, '').replace(',', '.') / 100, pct:1 };
+  if (/^-?\d{1,3}(\.\d{3})*(,\d+)?$/.test(m) && !/^0\d/.test(m)) return { n:+m.replace(/\./g, '').replace(',', '.'), int:!m.includes(',') };
+  return { s:t };
+}
+function exportaTabela(el){
+  const T = TB[el]; if (!T) return;
+  const cols = T.cols.map((c, i) => ({ c, i })).filter(x => semTag(x.c.t) !== '' || T.linhas.some(l => semTag(x.c.f ? x.c.f(l[x.i], l) : l[x.i]) !== ''));
+  const fmt = (c, v, l) => c.f ? c.f(v, l) : v;
+  // número da tela: pct = valor em pontos percentuais (÷ 100); inteiro = contagens (pessoas, alertas, admissões…)
+  const ehInt = c => c.f === R0 || /alerta|⚠|alta|média|baixa|pessoas|admiss|deslig/i.test(semTag(c.t));
+  const vals = T.linhas.map(l => cols.map(({ c, i }) => (c.n && typeof l[i] === 'number') ? (c.pct ? { n:l[i] / 100, pct:1 } : { n:l[i], int:ehInt(c) && Number.isInteger(l[i]) }) : celulaXls(fmt(c, l[i], l))));
+  const tot = T.opc.total ? cols.map(({ i }) => celulaXls(T.opc.total[i])) : null;
+  const titulo = semTag(T.titulo), filtro = filtroAtivo() ? 'com filtro: ' + [PM ? 'busca "' + est.q + '"' : '', est.area.size ? 'área ' + [...est.area].join(', ') : '',
+    est.dep.size ? 'departamento ' + [...est.dep].join(', ') : '', est.fun.size ? 'função ' + [...est.fun].join(', ') : '', est.fil.size ? 'filial ' + [...est.fil].map(f => NOMES_FIL[f] || f).join(', ') : ''].filter(Boolean).join(' · ') : 'sem filtro';
+  const A = s => new TextEncoder().encode(s), txt = (r, v, st) => `<c r="${r}" t="inlineStr"${st ? ` s="${st}"` : ''}><is><t>${xmlEsc(v)}</t></is></c>`;
+  const cel = (ref, x, neg) => x.s !== undefined ? txt(ref, x.s, neg ? 6 : 0) : `<c r="${ref}" s="${x.pct ? (neg ? 9 : 4) : x.int ? (neg ? 8 : 5) : (neg ? 7 : 3)}"><v>${x.pct ? x.n.toFixed(6) : x.n}</v></c>`;
+  let rows = `<row r="1">${txt('A1', 'AMVOX / REISTAR — GESTÃO DE RH · CONFIDENCIAL', 2)}</row><row r="2">${txt('A2', titulo, 2)}</row>` +
+    `<row r="3">${txt('A3', (semTag(T.opc.sub || '') ? semTag(T.opc.sub) + ' · ' : '') + filtro + ' · base ' + MC(D.meta.comps[0]) + ' a ' + MC(D.meta.comps[D.meta.comps.length - 1]) + ' · gerado em ' + new Date().toLocaleString('pt-BR'), 0)}</row><row r="4"/>`;
+  rows += `<row r="5">${cols.map(({ c }, k) => txt(colLetra(k + 1) + '5', semTag(c.t) || ' ', 1)).join('')}</row>`;
+  vals.forEach((l, j) => { const r = j + 6; rows += `<row r="${r}">` + l.map((x, k) => cel(colLetra(k + 1) + r, x)).join('') + '</row>'; });
+  if (tot) { const r = vals.length + 6; rows += `<row r="${r}">` + tot.map((x, k) => cel(colLetra(k + 1) + r, x, 1)).join('') + '</row>'; }
+  const larg = cols.map((x, k) => Math.min(60, Math.max(8, semTag(x.c.t).length + 2, ...vals.slice(0, 300).map(l => l[k].s !== undefined ? l[k].s.length + 1 : 14))));
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData><autoFilter ref="A5:${colLetra(cols.length)}${vals.length + 5}"/></worksheet>`;
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="0.0%"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17181A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="166" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="165" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs></styleSheet>';
+  const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="RH" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">RH!$A$5:$${colLetra(cols.length)}$${vals.length + 5}</definedName></definedNames></workbook>`;
+  const wbr = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  const zip = zipar([{nome:'[Content_Types].xml', dados:A(ct)}, {nome:'_rels/.rels', dados:A(rels)}, {nome:'xl/workbook.xml', dados:A(wb)}, {nome:'xl/_rels/workbook.xml.rels', dados:A(wbr)}, {nome:'xl/styles.xml', dados:A(styles)}, {nome:'xl/worksheets/sheet1.xml', dados:A(sheet)}]);
+  const nome = 'AMVOX_RH_' + titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60).toUpperCase() + '_' + hojeArq() + '.xlsx';
+  const url = URL.createObjectURL(new Blob([zip], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
 }
 
 // ---------------------------------------------------------------- VISÃO DO MÊS
@@ -454,6 +541,77 @@ function desenhaMes(){
   agrupa(casa, 'Por tempo de casa', 'porCasa');
   const faixa = l => l.sal < 2000 ? '1 · até 2 mil' : l.sal < 3000 ? '2 · 2 a 3 mil' : l.sal < 5000 ? '3 · 3 a 5 mil' : l.sal < 8000 ? '4 · 5 a 8 mil' : l.sal < 12000 ? '5 · 8 a 12 mil' : '6 · acima de 12 mil';
   agrupa(faixa, 'Por faixa salarial <small>salário contratual</small>', 'porFaixa');
+}
+
+// ---------------------------------------------------------------- POR DEPARTAMENTO (Silvio 07/12/2026)
+// linha da folha que representa o alerta (para saber o departamento/área da pessoa NAQUELA competência)
+const linhaAlerta = a => { const l = D.porPessoa[a.p] || []; return l.find(y => y.comp === a.comp && y.tipo === 'MENSAL') || l.find(y => y.comp === a.comp) || l[l.length - 1]; };
+const chaveDep = (l, gK) => l[gK] || (gK === 'area' ? '(sem área)' : '(sem seção)');
+const rotArea = a => a + (D.meta.gestores && D.meta.gestores[a] ? ' — ' + D.meta.gestores[a] : '');
+function desenhaDep(){
+  if (!est.depPer) return;
+  const per = est.depPer, ano = per.startsWith('A') ? per.slice(1) : null;
+  const comps = ano ? D.meta.comps.filter(c => c.startsWith(ano)) : [per], ult = comps[comps.length - 1], n = comps.length;
+  const gK = est.depG, chave = l => chaveDep(l, gK);
+  const G = {}, g = k => G[k] ||= { hcFim:0, hcSoma:0, adm:0, desl:0, salFim:0, bruto:0, liq:0, he:0, al:0, alta:0, area:new Set(), pessoas:new Set(), mov:new Set() };
+  comps.forEach(c => {
+    const L = F.filter(l => l.comp === c && passa(l)), mens = L.filter(l => l.tipo === 'MENSAL');
+    const ativos = mens.filter(l => l.sit !== 'Demitido');
+    ativos.forEach(l => { const x = g(chave(l)); x.hcSoma++; x.area.add(l.area); if (c === ult) { x.hcFim++; x.salFim += l.sal; x.pessoas.add(l.p); } });
+    L.forEach(l => { const x = g(chave(l)); x.bruto += l.prov; x.liq += l.liq; x.area.add(l.area); });
+    mens.forEach(l => { g(chave(l)).he += l.he; });
+    const adm = D.adm[c] || new Set(), desl = D.desl[c] || new Set();
+    mens.forEach(l => { const x = g(chave(l));          // mesma regra da Visão do mês; pessoa com 2 linhas no mês conta 1 vez
+      if (adm.has(l.p) && !x.mov.has('A' + c + l.p)) { x.mov.add('A' + c + l.p); x.adm++; }
+      if (desl.has(l.p) && !x.mov.has('D' + c + l.p)) { x.mov.add('D' + c + l.p); x.desl++; } });
+  });
+  const cs = new Set(comps);
+  const AL = D.alertas.filter(a => cs.has(a.comp) && alertaPassa(a));
+  AL.forEach(a => { const l = linhaAlerta(a); if (!l) return; const x = g(chave(l)); x.al++; if (a.s === 'alta') x.alta++; });
+  const T = Object.values(G).reduce((t, x) => { for (const k of ['hcFim', 'hcSoma', 'adm', 'desl', 'salFim', 'bruto', 'liq', 'he', 'al', 'alta']) t[k] += x[k]; return t; },
+    { hcFim:0, hcSoma:0, adm:0, desl:0, salFim:0, bruto:0, liq:0, he:0, al:0, alta:0 });
+  const turn = (x) => { const med = x.hcSoma / n; return med ? P((x.adm + x.desl) / 2 / n, med) : '—'; };
+  const rotPer = ano ? ano + ' acumulado (' + MC(comps[0]) + ' a ' + MC(ult) + ')' : MC(per);
+  $('cardsDep').innerHTML = [
+    ['Grupos', R0(Object.keys(G).length), gK === 'area' ? 'áreas com folha no período' : 'departamentos com folha no período'],
+    ['Quadro ativo', R0(T.hcFim), 'no fim do período · ' + MC(ult)],
+    ['Admissões · desligamentos', R0(T.adm) + ' · ' + R0(T.desl), 'turnover ' + turn(T) + (ano ? ' ao mês' : '')],
+    ['Folha bruta', 'R$ ' + R0(T.bruto), 'todos os tipos de folha · ' + rotPer],
+    ['Hora extra', 'R$ ' + R0(T.he), P(T.he, T.bruto) + ' da folha bruta'],
+    ['⚠️ Alertas', R0(T.al), R0(T.alta) + ' de severidade alta'],
+  ].map(([t, v, sub], i) => `<div class="kpi${i === 5 ? ' alerta' : ''}" style="cursor:default"><div class="t">${t}</div><div class="v">${v}</div><div class="s">${esc(sub)}</div></div>`).join('');
+  const linhas = Object.entries(G).map(([k, x]) => [
+    gK === 'area' ? rotArea(k) : k, gK === 'area' ? '' : [...x.area].sort().join(' / '), x.hcFim, '', x.adm, x.desl, turn(x),
+    x.hcFim ? x.salFim / x.hcFim : null, x.bruto, '', x.he, x.bruto ? x.he / x.bruto * 100 : 0, x.al, x.alta, k]).sort((a, b) => b[8] - a[8]);
+  const cols = [{t:gK === 'area' ? 'Área — gestor' : 'Departamento'}, {t:gK === 'area' ? '' : 'Área'}, {t:'Quadro ativo', n:1, f:R0}, {t:'%', f:(v, l) => P(l[2], T.hcFim)},
+    {t:'Admissões', n:1, f:R0}, {t:'Desligamentos', n:1, f:R0}, {t:'Turnover' + (ano ? ' /mês' : '')}, {t:'Salário médio', n:1, f:v => v == null ? '—' : R(v)},
+    {t:'Folha bruta', n:1}, {t:'%', f:(v, l) => P(l[8], T.bruto)}, {t:'Hora extra', n:1}, {t:'HE % bruto', n:1, pct:1, f:v => v ? v.toLocaleString('pt-BR', {minimumFractionDigits:1, maximumFractionDigits:1}) + '%' : '—'},
+    {t:'⚠️ Alertas', n:1, f:v => v ? TRI + ' ' + R0(v) : ''}, {t:'Alta', n:1, f:v => v ? `<span class="sev alta">${R0(v)}</span>` : ''}];
+  tabela('listaDep', 'Resumo por ' + (gK === 'area' ? 'área' : 'departamento') + ' · ' + rotPer + (filtroAtivo() ? ' · com filtro' : ''), cols, linhas,
+    { clic: l => { est.depSel = l[14]; desenhaDetDep(G, comps, AL); $('detDep').scrollIntoView({ behavior:'smooth', block:'start' }); },
+      sub: 'quadro e salário médio = fim do período · folha bruta = todos os tipos de folha',
+      total:['Total', '', R0(T.hcFim), '100,0%', R0(T.adm), R0(T.desl), turn(T), T.hcFim ? R(T.salFim / T.hcFim) : '—', R(T.bruto), '100,0%', R(T.he),
+             T.bruto ? (T.he / T.bruto * 100).toLocaleString('pt-BR', {minimumFractionDigits:1, maximumFractionDigits:1}) + '%' : '—', R0(T.al), R0(T.alta)] });
+  if (est.depSel && G[est.depSel]) desenhaDetDep(G, comps, AL); else { $('detDep').hidden = true; est.depSel = null; }
+}
+// detalhe do grupo clicado: alertas por teste + pessoas ativas no fim do período
+function desenhaDetDep(G, comps, AL){
+  const k = est.depSel, gK = est.depG, ult = comps[comps.length - 1], x = G[k];
+  const pes = F.filter(l => l.comp === ult && l.tipo === 'MENSAL' && l.sit !== 'Demitido' && passa(l) && chaveDep(l, gK) === k);
+  const alG = AL.filter(a => { const l = linhaAlerta(a); return l && chaveDep(l, gK) === k; });
+  const porT = {}; alG.forEach(a => { const t = porT[a.c] ||= [0, 0]; t[0]++; if (a.s === 'alta') t[1]++; });
+  const det = $('detDep'); det.hidden = false;
+  det.innerHTML = `<div class="topo" style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(gK === 'area' ? rotArea(k) : k)}</h2>
+    <button class="x" type="button" id="fechaDet">Fechar ✕</button></div>
+    <p class="nota">${R0(x.hcFim)} ativos em ${MC(ult)} · ${R0(alG.length)} alerta(s) no período${Object.keys(porT).length ? ': ' +
+      Object.entries(porT).sort((a, b) => b[1][0] - a[1][0]).map(([c, v]) => `${esc(TESTES[c][0])} <b>${R0(v[0])}</b>${v[1] ? ` (<span class="sev alta">${v[1]} alta</span>)` : ''}`).join(' · ') : ''}</p>
+    <div id="detDepLista"></div>`;
+  $('fechaDet').onclick = () => { est.depSel = null; det.hidden = true; };
+  tabela('detDepLista', 'Pessoas ativas · ' + MC(ult), [{t:'Colaborador'}, {t:'Matrícula'}, {t:'Função'}, {t:gK === 'area' ? 'Departamento' : 'Área'}, {t:'Filial'}, {t:'Admissão'},
+    {t:'Salário', n:1}, {t:'Proventos', n:1}, {t:'Hora extra', n:1}, {t:'⚠️ no período', n:1, f:v => v ? TRI + ' ' + v : ''}],
+    pes.map(l => [l.nome, l.chapa, l.funcao, gK === 'area' ? l.secao : l.area, NOMES_FIL[l.fil] || l.fil, BR(l.adm), l.sal, l.prov, l.he,
+      alG.filter(a => a.p === l.p).length, l.p]).sort((a, b) => a[0].localeCompare(b[0])),
+    { clic: l => { document.querySelector('#abas [data-t=pessoas]').click(); abreFicha(l[10]); }, sub: R0(pes.length) + ' pessoas · clique para abrir a ficha', limite:600 });
 }
 
 // ---------------------------------------------------------------- EVOLUÇÃO
@@ -530,6 +688,18 @@ function desenhaAudit(){
   $('avisoAudit').innerHTML = '⚠️ Os alertas só chamam atenção — não há aprovação no app. ' +
     'Reajustes coletivos detectados (não alertados quando a pessoa acompanhou o %): ' +
     Object.entries(col).sort().map(([c, p]) => `<b>${MC(c)}</b> ${p.toLocaleString('pt-BR')}%`).join(' · ') + '.';
+  // resumo por departamento (Silvio 07/12/2026): mesmo recorte de ano/severidade/teste; clique = filtra o departamento na barra global
+  const bt = base.filter(a => !est.testeA || a.c === est.testeA), porD = {};
+  bt.forEach(a => { const l = linhaAlerta(a), k = l ? l.secao : '(sem departamento)', x = porD[k] ||= { area:l ? l.area : '', n:0, alta:0, media:0, baixa:0, p:new Set(), t:{} };
+    x.n++; x[a.s]++; x.p.add(a.p); x.t[a.c] = (x.t[a.c] || 0) + 1; });
+  const totA = bt.length;
+  tabela('auditDep', 'Resumo por departamento' + (est.testeA ? ' · ' + TESTES[est.testeA][0] : ''), [{t:'Departamento'}, {t:'Área'}, {t:'Alertas', n:1, f:v => TRI + ' ' + R0(v)}, {t:'%', f:(v, l) => P(l[2], totA)},
+    {t:'Alta', n:1, f:v => v ? `<span class="sev alta">${R0(v)}</span>` : ''}, {t:'Média', n:1, f:v => v ? R0(v) : ''}, {t:'Baixa', n:1, f:v => v ? R0(v) : ''}, {t:'Pessoas', n:1, f:R0}, {t:'Testes que mais apareceram'}],
+    Object.entries(porD).map(([k, x]) => [k, x.area, x.n, '', x.alta, x.media, x.baixa, x.p.size,
+      Object.entries(x.t).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => TESTES[c][0] + ' ' + v).join(' · ')]).sort((a, b) => b[2] - a[2]),
+    { sub: 'clique numa linha para filtrar o departamento (barra de filtros do topo) · departamento da pessoa na competência do alerta', limite:200,
+      total:['Total', '', R0(totA), '100,0%', R0(bt.filter(a => a.s === 'alta').length), R0(bt.filter(a => a.s === 'media').length), R0(bt.filter(a => a.s === 'baixa').length), R0(new Set(bt.map(a => a.p)).size), ''],
+      clic: l => { est.dep.clear(); est.dep.add(l[0]); window.__montaMultis && window.__montaMultis(); desenha(); } });
   const sel = base.filter(a => !est.testeA || a.c === est.testeA).sort((a, b) => b.comp.localeCompare(a.comp) || ({alta:0, media:1, baixa:2}[a.s] - {alta:0, media:1, baixa:2}[b.s]));
   const chapaDe = a => { const l = D.porPessoa[a.p] || []; const x = l.find(y => y.comp === a.comp && y.tipo === 'MENSAL') || l.find(y => y.comp === a.comp) || l[l.length - 1]; return x ? x.chapa : ''; };
   tabela('listaAudit', est.testeA ? TESTES[est.testeA][0] : 'Todos os alertas', [{t:'', f:v => TRI}, {t:'Competência', f:MC}, {t:'Severidade', f:v => `<span class="sev ${v}">${v}</span>`}, {t:'Teste'},
