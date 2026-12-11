@@ -87,6 +87,13 @@
   .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:200;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
   .modal{background:var(--panel);border-radius:10px;max-width:1180px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
   #tFila .chip, #tNb .chip, #bNfGrupo .chip, #tVpcSaldo .chip{white-space:normal;line-height:1.35} td.ped-nb{min-width:140px;max-width:220px} #tFila td.nat{min-width:140px;max-width:190px}   /* fila cabe na tela (Silvio 28/10/2026) */
+  /* fila harmonizada (Silvio 11/12/2026): a coluna Pedida × máximo quebra linha (era nowrap e ocupava ~770 px), pré-avaliação larga,
+     cartões numa linha só, botões empilhados — sem rolagem lateral a 1366 px */
+  #cardsFila,#cardsNatF{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px} #cardsFila .kpi,#cardsNatF .kpi{padding:10px 12px}
+  #tFila td:nth-child(1){min-width:150px;max-width:200px} #tFila td:nth-child(2){min-width:170px;max-width:230px} #tFila td.nat{min-width:175px;max-width:210px}
+  #tFila td:nth-child(4){min-width:300px} #tFila td:nth-child(4) .chip{border-radius:6px}
+  #tFila td.n{white-space:normal;min-width:190px;max-width:250px}
+  #tFila td:nth-child(6){width:1%;min-width:150px} #tFila td:nth-child(6) .btn{width:100%;white-space:normal;line-height:1.25}
   .chip.sug{background:transparent;border:1px dashed currentColor}   /* natureza SUGERIDA (sem decisão de usuário) */
   .modal tr.off td{opacity:.45} .modal .tot{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px}
   .fixos button{cursor:pointer;border:1px solid #444;background:#141414;color:#eee;font:600 12px -apple-system,sans-serif;padding:7px 14px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-left:8px}
