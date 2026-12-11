@@ -76,6 +76,8 @@
   .fixos{position:fixed;right:14px;bottom:14px;z-index:99}
   .fixos button{cursor:pointer;border:1px solid #444;background:#141414;color:#eee;font:600 12px -apple-system,sans-serif;padding:7px 14px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-left:8px}
   @media (max-width:640px){ main{padding:14px 12px 70px} .grade2{grid-template-columns:1fr} .kpi .v{font-size:20px} }
+tr.grp td{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;padding-top:14px;border-bottom:none}
+tr.pctl td{font-style:italic;color:#555}
 </style></head><body>
 <header>
   <span class="marca">AMV<b>O</b>X</span><h1>Reforma Tributária — Cenários 2027 · 2029 · 2033</h1>
@@ -269,18 +271,29 @@ function desenhaDre(){
   const linha = (nome, f, cl = '') => `<tr class="${cl}"><td>${nome}</td>${cols.map(c => cel(f(c), c.t.RECEITA_BRUTA)).join('')}</tr>`;
   const soma = (c, filtro) => D.dre.linhas.filter(filtro).reduce((s, l) => s + (c.t[l.id] || 0), 0);
   const L = [];
-  D.dre.linhas.forEach(l => {
-    if (l.id === 'CMV') L.push(linha('Receita líquida', c => soma(c, x => !x.apos_rl), 'sub'));
-    L.push(linha(esc(l.nome), c => c.t[l.id] || 0));
+  // layout da DRE TCP até a margem de contribuição (pedido do Silvio 11/12/2026); sem o bloco tcp, cai no layout antigo
+  const so = (c, ids) => ids.reduce((s, i) => s + (c.t[i] || 0), 0);
+  const pctLinha = (nome, f) => `<tr class="pctl"><td>${nome}</td>${cols.map(c => `<td class="n cen">${PCT(f(c))}</td><td></td>`).join('')}</tr>`;
+  (D.dre.tcp || []).forEach(e => {
+    if (e.tipo === 'grupo') L.push(`<tr class="grp"><td colspan="${1 + cols.length * 2}">${esc(e.nome)}</td></tr>`);
+    else if (e.tipo === 'linha') L.push(linha(esc(e.nome), c => so(c, e.ids)));
+    else if (e.tipo === 'total') L.push(linha(esc(e.nome), c => so(c, e.ids), 'sub'));
+    else if (e.tipo === 'destaque') L.push(linha(esc(e.nome), c => so(c, e.ids), 'tot'));
+    else if (e.tipo === 'pct') L.push(pctLinha(esc(e.nome), c => so(c, e.ids) / so(c, e.den)));
+    else if (e.tipo === 'fcbf') L.push(linha(esc(e.nome), c => c.f, 'memo'));
+    else if (e.tipo === 'totfcbf') L.push(linha(esc(e.nome), c => so(c, e.ids) + c.f, 'sub'));
+    else if (e.tipo === 'memo') L.push(linha(esc(e.nome), c => so(c, e.ids), 'memo'));
   });
-  L.push(linha('Resultado bruto', c => soma(c, () => true), 'tot'));
-  L.push(linha('FCBF – compensação (memória)', c => c.f, 'memo'));
-  L.push(linha('Resultado bruto com FCBF', c => soma(c, () => true) + c.f, 'sub'));
-  if (!mes) { L.push(linha('Despesas 312 do motor (bonificação, troca, DIFAL)', c => c.d312 || 0));
-              L.push(linha('Efeito antes do IR (sem FCBF)', c => soma(c, () => true) + (c.d312 || 0), 'tot')); }
-  $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'de ' + esc(PER) + ' por cenário'} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % da receita bruta</small></h2>` +
+  if (!D.dre.tcp) {
+    D.dre.linhas.forEach(l => {
+      if (l.id === 'CMV') L.push(linha('Receita líquida', c => soma(c, x => !x.apos_rl), 'sub'));
+      L.push(linha(esc(l.nome), c => c.t[l.id] || 0));
+    });
+    L.push(linha('Resultado bruto', c => soma(c, () => true), 'tot'));
+  }
+  $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'de ' + esc(PER) + ' por cenário'} <small>${esc(D.meta.hip_nome[h])} · layout da DRE TCP até a margem de contribuição · R$ mil e % da receita bruta</small></h2>` +
     `<table><thead><tr><th>Linha</th>${cols.map(c => `<th class="n cen">${esc(c.nome)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
-    `<p class="nota">Despesas operacionais, financeiras e IRPJ/CSLL não entram (iguais nos cenários ou fora do escopo). CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
+    `<p class="nota">Receita, deduções, CMV e folha da produção vêm do motor (mudam com o cenário). Fretes e armazenagem, comissões, frete marítimo adicional e bonificação em mercadoria vêm do realizado de ${esc(PER)} (razão sem a apuração do resultado) e ficam iguais em todos os cenários – premissa: base de comissão e de frete sem tributo. Bonificações em produtos = realizado + a variação do motor (custo e tributos da nota de bonificação). Mão de obra direta = folha da produção (31103); a DRE TCP usa o rateio da folha. As margens (%) são sobre a receita líquida, como na DRE TCP. O "resultado bruto" do resumo = lucro bruto + frete marítimo adicional. Despesas operacionais, financeiras e IRPJ/CSLL não entram. CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
 }
 
 // ---------------------------------------------------------------- PREÇO
@@ -292,7 +305,7 @@ function desenhaPreco(){
   L.push(`<tr class="sub"><td>Δ do total × hoje</td>${CEN().map(c => { const p = D.preco[h + '|' + c], v = p.TOTAL / at.TOTAL - 1; return `<td class="n cen ${cls(v * 1e6)}">${c === 'ATUAL' ? '–' : PCTS(v)}</td><td></td>`; }).join('')}</tr>`);
   $('tabPreco').innerHTML = `<h2>Quanto o cliente paga — vendas onerosas de ${esc(PER)} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % do total cobrado</small></h2>` +
     `<table><thead><tr><th>Componente</th>${CEN().map(c => `<th class="n cen">${NCEN(c)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
-    `<p class="nota">${h === 'H2' ? 'Em H2 a mercadoria fica mais barata (sai o ICMS/PIS/COFINS embutido) e o tributo novo vem destacado; em 2033 o total sobe porque o PROBAHIA deixa de reduzir o tributo efetivo.'
+    `<p class="nota">${h === 'H2' ? 'Em H2 a mercadoria fica mais barata porque sai o PIS/COFINS embutido (7,7% do preço; a base deles já exclui o ICMS). O ICMS continua dentro do preço até 2032 – só incide sobre um preço menor, e o PROBAHIA estorna o mesmo valor, então o efeito líquido é zero. O tributo novo (CBS/IBS) vem destacado. Em 2033 o ICMS acaba, mas o PROBAHIA também: o total sobe porque CBS + IBS por fora pesam mais que o tributo efetivo de hoje.'
       : 'Em H1 o total é o mesmo por construção (a pequena sobra é ST arredondada); a diferença fica no resultado da AMVOX.'}</p>`;
 }
 
