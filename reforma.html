@@ -1,0 +1,404 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html{visibility:hidden}</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<title>Reforma Tributária</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap">
+<style>
+  /* App Reforma Tributária (F5 do PLANO DE FASES, 11/12/2026) — cenários 2027/2029/2033 da F4: DRE, preço, apuração, balanço,
+     caixa, sensibilidade, parâmetros, radar legislativo e saúde (ping e backup).
+     NENHUM dado embutido: tudo vem da tabela rt_bloco do Supabase depois do login, e só para quem tem o aplicativo 'reforma'.
+     No banco só há QUADROS-RESUMO (agregados por mês/linha/grupo) — os dados brutos ficam no Mac (regra do projeto).
+     Leitura: 1 consulta ao abrir a página (~30 KB comprimidos); sem recarga por relógio. */
+  :root{
+    --ink:#17181A; --muted:#6B7076; --line:#E6E5E2; --ground:#F7F6F4; --panel:#FFFFFF;
+    --topo:#121214; --accent:#D71920; --accent-soft:#FBEAEB;
+    --sans:'Archivo',-apple-system,'Segoe UI',Roboto,sans-serif;
+    --body:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
+    --warn:#B7791F; --warn-bg:#FEF3C7; --ok:#067647; --ok-bg:#DCFAE6; --neg:#B42318; --neg-bg:#FEE4E2;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--ground);color:var(--ink);font:14px/1.5 var(--body);margin:0}
+  header{background:var(--topo);color:#fff;padding:14px 20px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .marca{font:800 20px var(--sans);letter-spacing:.06em} .marca b{color:var(--accent)}
+  header h1{font:600 15px var(--sans);margin:0;letter-spacing:.02em;color:#E8E8E6}
+  header .data{margin-left:auto;font:500 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#9A9A97;text-align:right}
+  nav{background:var(--topo);display:flex;gap:2px;padding:0 20px;border-bottom:3px solid var(--accent);overflow-x:auto}
+  nav button{background:none;border:0;color:#B9B9B6;font:600 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-3px;white-space:nowrap}
+  nav button:hover{color:#fff} nav button.on{color:#fff;border-color:var(--accent)}
+  button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .fglobal{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.05);
+    padding:10px 20px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  main{padding:18px 20px 70px;max-width:1280px;margin:0 auto}
+  .tela{display:none}.tela.on{display:block}
+  .rot{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);font:600 11px var(--sans);letter-spacing:.05em;text-transform:uppercase;padding:6px 11px;border-radius:99px;cursor:pointer}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 15px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+  .kpi:hover{border-color:var(--ink)} .kpi.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .kpi .t{font:600 10.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .kpi .v{font:700 24px var(--sans);margin-top:4px;font-variant-numeric:tabular-nums}
+  .kpi .s{font-size:12px;color:var(--muted);line-height:1.45}
+  .painel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:14px;min-width:0}
+  .grade2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px}
+  .grade2 .painel{margin-top:0}
+  .painel h2{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .painel h2 small{font:500 12px var(--body);letter-spacing:0;text-transform:none;color:var(--muted)}
+  .rolar{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th.n,td.n{text-align:right} td{padding:6px 8px;border-bottom:1px solid #F1F0ED;vertical-align:top}
+  td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.tot td{font-weight:700;border-top:1px solid var(--line);background:#FAF9F7}
+  tr.sub td{font-weight:700}
+  tr.memo td{color:var(--muted);font-style:italic}
+  tr.clic{cursor:pointer} tr.clic:hover td{background:#FAF9F7}
+  th.cen{border-left:1px solid var(--line)} td.cen{border-left:1px solid #F1F0ED}
+  .pct{color:var(--muted);font-size:12px}
+  .pos{color:var(--ok)} .neg{color:var(--neg)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:99px;font:700 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)} .tag.ac{background:var(--warn-bg);color:var(--warn)} .tag.er{background:var(--neg-bg);color:var(--neg)}
+  .tag.cz{background:#EEF1F6;color:#5B6478}
+  .nota{font-size:12.5px;color:var(--muted);margin:8px 2px 0}
+  .aviso{background:var(--warn-bg);border:1px solid #F5D98B;color:#6B4E00;border-radius:10px;padding:10px 14px;font-size:13px;margin-top:14px}
+  .achados{margin:0;padding-left:20px} .achados li{margin:6px 0}
+  .vazio{color:var(--muted);padding:14px 4px}
+  .status{font:500 13px var(--sans);color:var(--muted);margin:30px 2px;text-align:center}
+  input[type=search]{flex:1 1 260px;max-width:380px;padding:8px 11px;border:1px solid var(--line);border-radius:6px;font:13px var(--body)}
+  select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font:13px var(--body);background:var(--panel);color:var(--ink)}
+  .barra{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:4px}
+  .fonte{font-size:12px;color:var(--muted);max-width:520px}
+  a{color:var(--accent)}
+  .fixos{position:fixed;right:14px;bottom:14px;z-index:99}
+  .fixos button{cursor:pointer;border:1px solid #444;background:#141414;color:#eee;font:600 12px -apple-system,sans-serif;padding:7px 14px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-left:8px}
+  @media (max-width:640px){ main{padding:14px 12px 70px} .grade2{grid-template-columns:1fr} .kpi .v{font-size:20px} }
+</style></head><body>
+<header>
+  <span class="marca">AMV<b>O</b>X</span><h1>Reforma Tributária — Cenários 2027 · 2029 · 2033</h1>
+  <span class="data" id="baseInfo"></span>
+</header>
+<nav id="abas">
+  <button data-t="resumo" class="on">Resumo</button>
+  <button data-t="dre">DRE</button>
+  <button data-t="preco">Preço ao cliente</button>
+  <button data-t="apu">Apuração</button>
+  <button data-t="bp">Balanço 30/11</button>
+  <button data-t="cx">Caixa (DFC)</button>
+  <button data-t="sens">Sensibilidade IBS</button>
+  <button data-t="par">Parâmetros</button>
+  <button data-t="radar">Radar legislativo</button>
+  <button data-t="pend">Pendências &amp; saúde</button>
+</nav>
+<div class="fglobal">
+  <span class="rot">Hipótese de preço</span><div class="chips" id="chipsHip"></div>
+  <span class="nota" id="hipNota" style="margin:0"></span>
+</div>
+<main>
+  <div class="status" id="status">Carregando os cenários…</div>
+
+  <section class="tela on" id="t-resumo" hidden>
+    <div class="cards" id="cardsCen"></div>
+    <div class="painel"><h2>Achados <small>semestre jun–nov/26 como régua — contrafactual estático, não é previsão de vendas</small></h2><ol class="achados" id="achados"></ol></div>
+    <div class="painel rolar" id="comparaCen"></div>
+  </section>
+
+  <section class="tela" id="t-dre">
+    <div class="painel">
+      <div class="barra"><span class="rot">Ver</span><div class="chips" id="chipsDre"></div><span class="rot" id="rotCenMes">Cenário</span><div class="chips" id="chipsCenMes"></div></div>
+    </div>
+    <div class="painel rolar" id="tabDre"></div>
+  </section>
+
+  <section class="tela" id="t-preco"><div class="painel rolar" id="tabPreco"></div></section>
+  <section class="tela" id="t-apu"><div class="painel rolar" id="tabApu"></div><div class="painel rolar" id="tabApuMes"></div></section>
+  <section class="tela" id="t-bp"><div class="painel rolar" id="tabBp"></div></section>
+  <section class="tela" id="t-cx"><div class="painel rolar" id="tabCx"></div><div class="painel rolar" id="tabCxMes"></div></section>
+  <section class="tela" id="t-sens"><div class="painel rolar" id="tabSens"></div></section>
+
+  <section class="tela" id="t-par">
+    <div class="painel">
+      <div class="barra">
+        <input type="search" id="parQ" placeholder="Procurar id, tributo, NCM, fonte…" aria-label="Procurar parâmetro">
+        <span class="rot">Família</span><select id="parFam" aria-label="Família"></select>
+        <span class="rot">Status</span><div class="chips" id="chipsSt"></div>
+        <label class="nota" style="margin:0"><input type="checkbox" id="parUsado"> só os usados nos cenários</label>
+      </div>
+    </div>
+    <div class="cards" id="cardsPar"></div>
+    <div class="painel rolar" id="tabPar"></div>
+    <div class="painel rolar" id="tabPrem"></div>
+  </section>
+
+  <section class="tela" id="t-radar">
+    <div class="cards" id="cardsRadar"></div>
+    <div class="painel rolar" id="tabNovid"></div>
+    <div class="painel rolar" id="tabFontes"></div>
+    <div class="painel rolar" id="tabRadarBase"></div>
+  </section>
+
+  <section class="tela" id="t-pend">
+    <div class="painel rolar" id="tabPend"></div>
+    <div class="painel rolar" id="tabSaude"></div>
+    <div class="painel rolar" id="tabChk"></div>
+  </section>
+</main>
+<div class="fixos"><button onclick="location.href='index.html'">⇄ Mudar de módulo</button><button onclick="sair()">Sair ↻</button></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MIL = v => v == null ? '–' : (Math.round(v / 1000) || 0).toLocaleString('pt-BR');      // R$ mil
+const MILS = v => v == null ? '–' : (v > 0 ? '+' : '') + MIL(v);                            // Δ com sinal
+const PCT = (v, c = 1) => v == null || !isFinite(v) ? '–' : (v * 100).toLocaleString('pt-BR', {minimumFractionDigits:c, maximumFractionDigits:c}) + '%';
+const PCTS = (v, c = 1) => { if (v == null || !isFinite(v)) return '–'; if (Math.abs(v) < 0.5 * Math.pow(10, -c - 2)) v = 0; return (v > 0 ? '+' : '') + PCT(v, c); };
+const cls = v => v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '';
+const MESN = ['', 'jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const MES = am => MESN[+am.slice(4)] + '/' + am.slice(2, 4);
+const BRD = s => s ? new Date(s).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'}) : '–';
+let D = null;
+const est = { hip:'H2', cen:'2027', dreVer:'sem', dreCen:'2027', parSt:'', parFam:'', parQ:'', parUsado:false };
+const CEN = () => D.meta.cenarios;
+const NCEN = c => c === 'ATUAL' ? 'Hoje (2026)' : c;
+
+// ---------------------------------------------------------------- acesso + carga (padrão do app de RH)
+async function inicia(){
+  const { data: { session } } = await SB.auth.getSession();
+  if (!session) { location.replace('index.html'); return; }
+  let apps = [];
+  try { const { data } = await SB.from('profiles').select('papel,apps').eq('id', session.user.id).single();
+        apps = (data && data.apps) || []; window.PAPEL = (data && data.papel) || 'CONSULTA'; } catch (e) {}
+  if (!apps.includes('reforma')) { semAcessoApp('o app da Reforma Tributária'); return; }
+  window.USUARIO_EMAIL = session.user.email;
+  window.USUARIO_NOME = (session.user.user_metadata && session.user.user_metadata.nome) || '';
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
+  document.documentElement.style.visibility = 'visible';
+  document.dispatchEvent(new CustomEvent('papel-pronto'));
+  try {
+    if (window.RT_FONTE_LOCAL) D = await (await fetch(window.RT_FONTE_LOCAL, { cache:'no-store' })).json();   // só na prévia local
+    else {
+      const { data, error } = await SB.from('rt_bloco').select('nome,dados').order('ordem');
+      if (error) throw error;
+      if (!data || !data.length) throw new Error('base vazia ou sem permissão');
+      D = {}; data.forEach(b => D[b.nome] = b.dados);
+    }
+    if (!D.meta) throw new Error('bloco meta ausente');
+  } catch (e) {
+    $('status').innerHTML = '<span style="color:var(--accent)">Não foi possível carregar os cenários (' + esc(e.message || e) + '). Saia e entre de novo; se continuar, avise a Controladoria.</span>';
+    return;
+  }
+  $('status').remove();
+  document.querySelectorAll('.tela').forEach(s => s.hidden = false);
+  $('baseInfo').innerHTML = 'Base: ' + esc(D.meta.base) + '<br>Cenários gerados em ' + BRD(D.meta.gerado_em);
+  montaControles(); desenha();
+}
+
+function chips(el, ops, chave, aoMudar){
+  $(el).innerHTML = ops.map(([v, t]) => `<button type="button" class="chip${est[chave] === v ? ' on' : ''}" data-v="${esc(v)}">${esc(t)}</button>`).join('');
+  $(el).onclick = e => { const b = e.target.closest('.chip'); if (!b) return; est[chave] = b.dataset.v; chips(el, ops, chave, aoMudar); aoMudar(); };
+}
+function montaControles(){
+  chips('chipsHip', D.meta.hipoteses.map(h => [h, D.meta.hip_nome[h]]), 'hip', desenha);
+  chips('chipsDre', [['sem', 'Semestre por cenário'], ['mes', 'Mês a mês']], 'dreVer', desenhaDre);
+  chips('chipsCenMes', CEN().map(c => [c, NCEN(c)]), 'dreCen', desenhaDre);
+  const fams = [...new Set(D.parametros.map(p => p.familia))];
+  $('parFam').innerHTML = '<option value="">Todas</option>' + fams.map(f => `<option>${esc(f)}</option>`).join('');
+  $('parFam').onchange = e => { est.parFam = e.target.value; desenhaPar(); };
+  $('parQ').oninput = e => { est.parQ = e.target.value; desenhaPar(); };
+  $('parUsado').onchange = e => { est.parUsado = e.target.checked; desenhaPar(); };
+  chips('chipsSt', [['', 'Todos'], ['CONFERIDO', 'Conferido'], ['A_CONFERIR', 'A conferir']], 'parSt', desenhaPar);
+  $('abas').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#abas button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.tela').forEach(s => s.classList.toggle('on', s.id === 't-' + b.dataset.t)); scrollTo(0, 0); };
+}
+function desenha(){
+  $('hipNota').textContent = est.hip === 'H2' ? 'o valor líquido da mercadoria fica igual e o tributo novo é repassado ao cliente'
+                                              : 'o total cobrado do cliente fica igual e a AMVOX absorve a diferença';
+  desenhaResumo(); desenhaDre(); desenhaPreco(); desenhaApu(); desenhaBp(); desenhaCx(); desenhaSens(); desenhaPar(); desenhaRadar(); desenhaPend();
+}
+const tabela = (cab, linhas, classes = []) => `<table><thead><tr>${cab.map((c, i) => `<th class="${classes[i] || (i ? 'n' : '')}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table>`;
+
+// ---------------------------------------------------------------- RESUMO
+function desenhaResumo(){
+  const R = D.resumo.cenarios, h = est.hip, at = R[h + '|ATUAL'];
+  $('cardsCen').innerHTML = CEN().map(c => { const r = R[h + '|' + c], dlt = r.resultado_bruto - at.resultado_bruto;
+    return `<button type="button" class="kpi${c === est.cen ? ' sel' : ''}" data-c="${c}"><div class="t">${NCEN(c)} · resultado bruto</div>
+      <div class="v">${MIL(r.resultado_bruto)} <span class="pct">mil</span></div>
+      <div class="s">${c === 'ATUAL' ? 'base de comparação' : `<b class="${cls(dlt)}">${MILS(dlt)} mil</b> (${PCTS(dlt / at.resultado_bruto)}) × hoje`}<br>
+      Preço ao cliente: ${c === 'ATUAL' ? '–' : `<b>${PCTS(r.total_cobrado / at.total_cobrado - 1)}</b>`} · CBS+IBS: ${c === 'ATUAL' ? '–' : MILS(r.cbs_ibs_liquido) + ' mil'}<br>
+      FCBF (memória): ${MIL(r.fcbf)} mil · Caixa no semestre: ${MILS(r.caixa - at.caixa)} mil</div></button>`; }).join('');
+  $('cardsCen').onclick = e => { const b = e.target.closest('.kpi'); if (!b) return; est.cen = b.dataset.c; desenhaResumo(); };
+  $('achados').innerHTML = D.resumo.achados.map(a => `<li>${esc(a)}</li>`).join('');
+  // comparativo ATUAL × cenário escolhido (card = filtro)
+  const c = est.cen === 'ATUAL' ? '2027' : est.cen, t = totaisDre(h, 'ATUAL'), u = totaisDre(h, c);
+  const lin = D.dre.linhas.map(l => { const a = t[l.id] || 0, b = u[l.id] || 0;
+    return `<tr><td>${esc(l.nome)}</td><td class="n">${MIL(a)}</td><td class="n pct">${PCT(a / t.RECEITA_BRUTA)}</td><td class="n">${MIL(b)}</td><td class="n pct">${PCT(b / u.RECEITA_BRUTA)}</td><td class="n ${cls(b - a)}">${MILS(b - a)}</td></tr>`; });
+  const rb = x => D.dre.linhas.reduce((s, l) => s + (x[l.id] || 0), 0);
+  lin.push(`<tr class="tot"><td>Resultado bruto</td><td class="n">${MIL(rb(t))}</td><td class="n pct">${PCT(rb(t) / t.RECEITA_BRUTA)}</td><td class="n">${MIL(rb(u))}</td><td class="n pct">${PCT(rb(u) / u.RECEITA_BRUTA)}</td><td class="n ${cls(rb(u) - rb(t))}">${MILS(rb(u) - rb(t))}</td></tr>`);
+  $('comparaCen').innerHTML = `<h2>Hoje × ${c} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % da receita bruta · clique num card acima para trocar o cenário</small></h2>` +
+    tabela(['Linha', 'Hoje', '%', c, '%', 'Δ'], lin);
+}
+
+// ---------------------------------------------------------------- DRE
+function totaisDre(h, c, am){
+  const t = {}; D.dre.valores.forEach(([hh, cc, mm, l, v]) => { if (hh === h && cc === c && (!am || mm === am)) t[l] = (t[l] || 0) + v; }); return t;
+}
+const fcbfDe = (h, c, am) => D.dre.fcbf.filter(([hh, cc, mm]) => hh === h && cc === c && (!am || mm === am)).reduce((s, x) => s + x[3], 0);
+function desenhaDre(){
+  const h = est.hip, mes = est.dreVer === 'mes';
+  $('rotCenMes').style.display = $('chipsCenMes').style.display = mes ? '' : 'none';
+  const cols = mes ? D.meta.meses.map(am => ({ k:am, nome:MES(am), t:totaisDre(h, est.dreCen, am), f:fcbfDe(h, est.dreCen, am) }))
+                   : CEN().map(c => ({ k:c, nome:NCEN(c), t:totaisDre(h, c), f:fcbfDe(h, c), d312:D.dre.despesas_312[h + '|' + c] }));
+  if (mes) { const tt = totaisDre(h, est.dreCen); cols.push({ k:'sem', nome:'Semestre', t:tt, f:fcbfDe(h, est.dreCen) }); }
+  const cel = (v, rb) => `<td class="n cen">${MIL(v)}</td><td class="n pct">${PCT(v / rb)}</td>`;
+  const linha = (nome, f, cl = '') => `<tr class="${cl}"><td>${nome}</td>${cols.map(c => cel(f(c), c.t.RECEITA_BRUTA)).join('')}</tr>`;
+  const soma = (c, filtro) => D.dre.linhas.filter(filtro).reduce((s, l) => s + (c.t[l.id] || 0), 0);
+  const L = [];
+  D.dre.linhas.forEach(l => {
+    if (l.id === 'CMV') L.push(linha('Receita líquida', c => soma(c, x => !x.apos_rl), 'sub'));
+    L.push(linha(esc(l.nome), c => c.t[l.id] || 0));
+  });
+  L.push(linha('Resultado bruto', c => soma(c, () => true), 'tot'));
+  L.push(linha('FCBF – compensação (memória)', c => c.f, 'memo'));
+  L.push(linha('Resultado bruto com FCBF', c => soma(c, () => true) + c.f, 'sub'));
+  if (!mes) { L.push(linha('Despesas 312 do motor (bonificação, troca, DIFAL)', c => c.d312 || 0));
+              L.push(linha('Efeito antes do IR (sem FCBF)', c => soma(c, () => true) + (c.d312 || 0), 'tot')); }
+  $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'do semestre por cenário'} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % da receita bruta</small></h2>` +
+    `<table><thead><tr><th>Linha</th>${cols.map(c => `<th class="n cen">${esc(c.nome)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
+    `<p class="nota">Despesas operacionais, financeiras e IRPJ/CSLL não entram (iguais nos cenários ou fora do escopo). CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
+}
+
+// ---------------------------------------------------------------- PREÇO
+function desenhaPreco(){
+  const h = est.hip, comp = [['MERCADORIA_FRETE', 'Mercadoria + frete'], ['IPI', 'IPI'], ['ST', 'ICMS-ST'], ['CBS', 'CBS'], ['IBS', 'IBS'], ['OUTROS', 'Seguro e despesas']];
+  const at = D.preco[h + '|ATUAL'];
+  const L = comp.map(([k, n]) => `<tr><td>${n}</td>${CEN().map(c => { const p = D.preco[h + '|' + c]; return `<td class="n cen">${MIL(p[k])}</td><td class="n pct">${PCT(p[k] / p.TOTAL)}</td>`; }).join('')}</tr>`);
+  L.push(`<tr class="tot"><td>Total cobrado do cliente</td>${CEN().map(c => { const p = D.preco[h + '|' + c]; return `<td class="n cen">${MIL(p.TOTAL)}</td><td class="n pct">100,0%</td>`; }).join('')}</tr>`);
+  L.push(`<tr class="sub"><td>Δ do total × hoje</td>${CEN().map(c => { const p = D.preco[h + '|' + c], v = p.TOTAL / at.TOTAL - 1; return `<td class="n cen ${cls(v * 1e6)}">${c === 'ATUAL' ? '–' : PCTS(v)}</td><td></td>`; }).join('')}</tr>`);
+  $('tabPreco').innerHTML = `<h2>Quanto o cliente paga — vendas onerosas do semestre <small>${esc(D.meta.hip_nome[h])} · R$ mil e % do total cobrado</small></h2>` +
+    `<table><thead><tr><th>Componente</th>${CEN().map(c => `<th class="n cen">${NCEN(c)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
+    `<p class="nota">${h === 'H2' ? 'Em H2 a mercadoria fica mais barata (sai o ICMS/PIS/COFINS embutido) e o tributo novo vem destacado; em 2033 o total sobe porque o PROBAHIA deixa de reduzir o tributo efetivo.'
+      : 'Em H1 o total é o mesmo por construção (a pequena sobra é ST arredondada); a diferença fica no resultado da AMVOX.'}</p>`;
+}
+
+// ---------------------------------------------------------------- APURAÇÃO
+function desenhaApu(){
+  const h = est.hip, T = D.apuracao.tributos, s = {}, sm = {};
+  D.apuracao.valores.forEach(([hh, c, am, t, v]) => { if (hh !== h) return; s[c + '|' + t] = (s[c + '|' + t] || 0) + v; if (c === est.cen || (est.cen === 'ATUAL' && c === 'ATUAL')) sm[am + '|' + t] = (sm[am + '|' + t] || 0) + v; });
+  const L = T.map(t => `<tr><td>${t}</td>${CEN().map(c => `<td class="n cen ${c !== 'ATUAL' ? cls(-(s[c + '|' + t] || 0) + (s['ATUAL|' + t] || 0)) : ''}">${MIL(s[c + '|' + t] || 0)}</td>`).join('')}</tr>`);
+  L.push(`<tr class="tot"><td>Total líquido</td>${CEN().map(c => `<td class="n cen">${MIL(T.reduce((a, t) => a + (s[c + '|' + t] || 0), 0))}</td>`).join('')}</tr>`);
+  $('tabApu').innerHTML = `<h2>Apuração no semestre <small>${esc(D.meta.hip_nome[h])} · R$ mil · + a recolher, − saldo credor · verde = paga menos que hoje</small></h2>` +
+    tabela(['Tributo', ...CEN().map(NCEN)], L, ['', 'n cen', 'n cen', 'n cen', 'n cen']) +
+    `<p class="nota">ICMS quase zero em todos: o estorno de 100% do PROBAHIA (filial 010102) zera o débito próprio. IPI 2027+: só 8518.22 (15%) e 8504.40.10 (5%) continuam; os insumos importados zeram e levam junto o crédito. CBS/IBS credora: compras do semestre maiores que o CMV e crédito novo sobre serviços.</p>`;
+  const M = D.meta.meses, c = est.cen;
+  $('tabApuMes').innerHTML = `<h2>Mês a mês · ${esc(NCEN(c))} <small>R$ mil · escolha o cenário nos cards do Resumo</small></h2>` +
+    tabela(['Tributo', ...M.map(MES), 'Semestre'], T.map(t => `<tr><td>${t}</td>${M.map(am => `<td class="n">${MIL(sm[am + '|' + t] || 0)}</td>`).join('')}<td class="n"><b>${MIL(s[c + '|' + t] || 0)}</b></td></tr>`));
+}
+
+// ---------------------------------------------------------------- BALANÇO
+function desenhaBp(){
+  const h = est.hip, B = D.balanco, C = B.colunas[h], cols = ['Real', ...CEN().slice(1)];
+  const totA = c => B.ativo.reduce((s, g) => s + C[c][g], 0);
+  const L = [];
+  const bloco = (grupos, titulo) => {
+    if (grupos.length > 1) grupos.forEach(g => L.push(`<tr><td>${esc(g)}</td>${cols.map(c => `<td class="n cen">${MIL(C[c][g])}</td><td class="n pct">${PCT(C[c][g] / totA(c))}</td>`).join('')}${cols.slice(1).map(c => `<td class="n ${cls(C[c][g] - C.Real[g])}">${MILS(C[c][g] - C.Real[g])}</td>`).join('')}</tr>`));
+    const t = c => grupos.reduce((s, g) => s + C[c][g], 0);
+    L.push(`<tr class="tot"><td>${titulo}</td>${cols.map(c => `<td class="n cen">${MIL(t(c))}</td><td class="n pct">${PCT(t(c) / totA(c))}</td>`).join('')}${cols.slice(1).map(c => `<td class="n">${MILS(t(c) - t('Real'))}</td>`).join('')}</tr>`);
+  };
+  bloco(B.ativo, 'Total do ativo'); bloco(B.passivo, 'Total do passivo'); bloco([B.pl], 'Patrimônio líquido (inclui o resultado do exercício)');
+  const idt = B.identidade[h];
+  $('tabBp').innerHTML = `<h2>Balanço projetado em 30/11/2026 <small>${esc(D.meta.hip_nome[h])} · R$ mil e % do ativo total · Real = balancete; cenário = real + Δ do cenário sobre hoje</small></h2>` +
+    `<table><thead><tr><th>Grupo</th>${cols.map(c => `<th class="n cen">${c === 'Real' ? 'Real' : c}</th><th class="n">%</th>`).join('')}${cols.slice(1).map(c => `<th class="n">Δ ${c}</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
+    `<p class="nota">Identidade ativo − passivo − PL: ${Object.entries(idt).map(([c, v]) => esc(c) + ' ' + (v || 0).toLocaleString('pt-BR', {minimumFractionDigits:2})).join(' · ')}. Δ de tributos pela posição líquida de cada tributo (recolher ou recuperar). Clientes e fornecedores do real incluem a carteira antiga da RJ.</p>`;
+}
+
+// ---------------------------------------------------------------- CAIXA
+function desenhaCx(){
+  const h = est.hip, s = {}, mes = {};
+  D.caixa.valores.forEach(([hh, c, am, lp, v]) => { if (hh !== h) return; s[c + '|' + lp] = (s[c + '|' + lp] || 0) + v; mes[c + '|' + am] = (mes[c + '|' + am] || 0) + v; });
+  const O = D.caixa.origens.filter(o => CEN().some(c => s[c + '|' + o.id]));
+  const tot = c => O.reduce((a, o) => a + (s[c + '|' + o.id] || 0), 0);
+  const L = O.map(o => `<tr><td>${esc(o.nome)}</td><td class="n cen">${MIL(s['ATUAL|' + o.id] || 0)}</td>${CEN().slice(1).map(c => { const d = (s[c + '|' + o.id] || 0) - (s['ATUAL|' + o.id] || 0); return `<td class="n cen ${cls(d)}">${MILS(d)}</td>`; }).join('')}</tr>`);
+  L.push(`<tr class="tot"><td>Variação de caixa</td><td class="n cen">${MIL(tot('ATUAL'))}</td>${CEN().slice(1).map(c => `<td class="n cen ${cls(tot(c) - tot('ATUAL'))}">${MILS(tot(c) - tot('ATUAL'))}</td>`).join('')}</tr>`);
+  $('tabCx').innerHTML = `<h2>DFC incremental do semestre <small>${esc(D.meta.hip_nome[h])} · R$ mil · fluxo de hoje e Δ de cada cenário</small></h2>` +
+    tabela(['Origem', 'Hoje (fluxo)', ...CEN().slice(1).map(c => 'Δ ' + c)], L, ['', 'n cen', 'n cen', 'n cen', 'n cen']) +
+    `<p class="nota">O fluxo de hoje é só o do modelo (vendas e compras do semestre com PMR/PMP de 60 dias), não o extrato. O que vence depois de nov/26 está no Δ de clientes, fornecedores e tributos do balanço.</p>`;
+  const M = D.meta.meses;
+  $('tabCxMes').innerHTML = `<h2>Δ de caixa por mês <small>R$ mil</small></h2>` +
+    tabela(['Cenário', ...M.map(MES), 'Acumulado'], CEN().slice(1).map(c => { let ac = 0;
+      return `<tr><td>${c}</td>${M.map(am => { const d = (mes[c + '|' + am] || 0) - (mes['ATUAL|' + am] || 0); ac += d; return `<td class="n ${cls(d)}">${MILS(d)}</td>`; }).join('')}<td class="n"><b>${MILS(ac)}</b></td></tr>`; }));
+}
+
+// ---------------------------------------------------------------- SENSIBILIDADE
+function desenhaSens(){
+  const L = D.sens.map(s => { const base = D.sens.find(x => x.hip === s.hip && x.ibs === D.resumo.aliquotas.ibs_pleno);
+    return `<tr${s.hip === est.hip ? '' : ' class="memo"'}><td>${s.hip}</td><td class="n">${s.ibs.toLocaleString('pt-BR')}%</td><td class="n">${MIL(s.resultado_bruto)}</td><td class="n ${cls(s.resultado_bruto - base.resultado_bruto)}">${MILS(s.resultado_bruto - base.resultado_bruto)}</td><td class="n">${MIL(s.total_cobrado)}</td><td class="n">${PCTS(s.total_cobrado / base.total_cobrado - 1, 2)}</td></tr>`; });
+  const sp = D.resumo.sens_pp;
+  $('tabSens').innerHTML = `<h2>Alíquota do IBS pleno (2033) <small>valor de trabalho ${D.resumo.aliquotas.ibs_pleno.toLocaleString('pt-BR')}% ± 1 p.p. · R$ mil</small></h2>` +
+    tabela(['Hip.', 'IBS', 'Resultado bruto', 'Δ', 'Total cobrado nas vendas', 'Δ preço'], L) +
+    `<div class="cards"><div class="kpi" style="cursor:default"><div class="t">H1 – preço parado</div><div class="v">${MIL(sp.H1_resultado)} mil</div><div class="s">de resultado por p.p. no semestre (≈ ${MIL(2 * sp.H1_resultado)} mil/ano)</div></div>
+     <div class="kpi" style="cursor:default"><div class="t">H2 – repasse</div><div class="v">${PCTS(sp.H2_preco_pct / 100, 2)}</div><div class="s">no preço ao cliente por p.p.</div></div></div>` +
+    `<p class="nota">Em 2029–2032 o IBS é ${D.resumo.aliquotas.ibs_pleno.toLocaleString('pt-BR')}% × (1 − fator do ICMS): o efeito por p.p. é 10%/20%/30%/40% do de 2033.</p>`;
+}
+
+// ---------------------------------------------------------------- PARÂMETROS
+const tagSt = s => s === 'CONFERIDO' ? '<span class="tag ok">Conferido</span>' : s === 'A_CONFERIR' ? '<span class="tag ac">A conferir</span>' : `<span class="tag cz">${esc(s)}</span>`;
+function desenhaPar(){
+  const q = est.parQ.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const P = D.parametros.filter(p => (!est.parSt || p.status === est.parSt) && (!est.parFam || p.familia === est.parFam) && (!est.parUsado || p.usado) &&
+    (!q || [p.id, p.tributo, p.chave, p.fonte, p.obs].join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(q)));
+  const n = D.parametros.length, nc = D.parametros.filter(p => p.status === 'CONFERIDO').length;
+  $('cardsPar').innerHTML = [['', 'Parâmetros', n, 'na tabela local'], ['CONFERIDO', 'Conferidos', nc, PCT(nc / n) + ' do total (fonte primária)'], ['A_CONFERIR', 'A conferir', n - nc, PCT((n - nc) / n) + ' do total — não citar em parecer']]
+    .map(([v, t, q_, s]) => `<button type="button" class="kpi${est.parSt === v ? ' sel' : ''}" data-v="${v}"><div class="t">${t}</div><div class="v">${q_}</div><div class="s">${s}</div></button>`).join('');
+  $('cardsPar').onclick = e => { const b = e.target.closest('.kpi'); if (!b) return; est.parSt = b.dataset.v; chips('chipsSt', [['', 'Todos'], ['CONFERIDO', 'Conferido'], ['A_CONFERIR', 'A conferir']], 'parSt', desenhaPar); desenhaPar(); };
+  $('tabPar').innerHTML = `<h2>Parâmetros tributários <small>${P.length} de ${n} · arquivo parametros_tributarios.csv no Mac (o app só mostra; mudança = ordem do Silvio)</small></h2>` +
+    (P.length ? tabela(['id', 'Tributo', 'Chave', 'Alíq.', 'Vigência', 'Status', 'Usado', 'Fonte e observação'], P.map(p =>
+      `<tr><td><b>${esc(p.id)}</b><br><span class="pct">${esc(p.familia)}</span></td><td>${esc(p.tributo)}</td><td>${esc(p.chave)}</td><td class="n">${esc(p.aliquota)}</td>
+       <td style="white-space:nowrap">${esc(p.inicio)}<br>${esc(p.fim)}</td><td>${tagSt(p.status)}</td><td>${p.usado ? 'sim' : '<span class="pct">não</span>'}</td>
+       <td class="fonte">${esc(p.fonte)}${p.obs ? '<br><i>' + esc(p.obs) + '</i>' : ''}</td></tr>`), ['', '', '', 'n', '', '', '', '']) : '<div class="vazio">Nenhum parâmetro com esses filtros.</div>');
+  $('tabPrem').innerHTML = `<h2>Premissas dos cenários <small>premissas_f4.csv</small></h2>` +
+    tabela(['Premissa', 'Valor', 'Status', 'Fonte e observação'], D.premissas.map(p => `<tr><td><b>${esc(p.premissa)}</b></td><td class="n">${esc(p.valor)} ${esc(p.unidade)}</td><td>${tagSt(p.status)}</td><td class="fonte">${esc(p.fonte)}<br><i>${esc(p.obs)}</i></td></tr>`), ['', 'n', '', '']);
+}
+
+// ---------------------------------------------------------------- RADAR LEGISLATIVO (rotina semanal rt_radar_legislativo.py)
+function desenhaRadar(){
+  const R = D.radar;
+  if (!R) { $('cardsRadar').innerHTML = ''; $('tabNovid').innerHTML = '<div class="vazio">O radar legislativo ainda não rodou.</div>'; $('tabFontes').innerHTML = $('tabRadarBase').innerHTML = ''; return; }
+  const rel = R.novidades.filter(n => n.relevante), erros = R.fontes.filter(f => f.status === 'ERRO');
+  $('cardsRadar').innerHTML = `
+    <div class="kpi" style="cursor:default"><div class="t">Última verificação</div><div class="v" style="font-size:19px">${BRD(R.verificado_em)}</div><div class="s">rotina semanal (segunda-feira) · só avisa, não muda parâmetro</div></div>
+    <div class="kpi" style="cursor:default"><div class="t">Novidades relevantes (90 dias)</div><div class="v ${rel.length ? 'neg' : ''}">${rel.length}</div><div class="s">de ${R.novidades.length} mudanças detectadas · ${PCT(R.novidades.length ? rel.length / R.novidades.length : 0)}</div></div>
+    <div class="kpi" style="cursor:default"><div class="t">Fontes vigiadas</div><div class="v">${R.fontes.length}</div><div class="s">${erros.length ? `<b class="neg">${erros.length} sem acesso na última rodada</b>` : 'todas responderam'}</div></div>`;
+  $('tabNovid').innerHTML = `<h2>Novidades <small>o que mudou nas fontes oficiais nos últimos 90 dias · relevante = cita CBS, IBS, alíquota, IPI, PROBAHIA, crédito, split, ressarcimento…</small></h2>` +
+    (R.novidades.length ? tabela(['Data', 'Fonte', 'O que mudou', 'Relevante'], R.novidades.map(n =>
+      `<tr><td style="white-space:nowrap">${esc(n.data)}</td><td>${esc(n.fonte)}</td><td>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.titulo)}</a>` : esc(n.titulo)}${n.trecho ? '<br><span class="pct">' + esc(n.trecho) + '</span>' : ''}</td><td>${n.relevante ? '<span class="tag er">Sim</span>' : '<span class="tag cz">Não</span>'}</td></tr>`), ['', '', '', ''])
+      : '<div class="vazio">Nenhuma mudança detectada desde a linha de base.</div>');
+  $('tabFontes').innerHTML = `<h2>Fontes oficiais vigiadas</h2>` + tabela(['Fonte', 'O que vigia', 'Situação', 'Última mudança'], R.fontes.map(f =>
+    `<tr><td><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.nome)}</a></td><td class="fonte">${esc(f.vigia)}</td><td>${f.status === 'OK' ? '<span class="tag ok">OK</span>' : f.status === 'BASE' ? '<span class="tag cz">Linha de base</span>' : `<span class="tag er">Sem acesso</span><br><span class="pct">${esc(f.erro || '')}</span>`}</td><td style="white-space:nowrap">${esc(f.ultima_mudanca || '–')}</td></tr>`), ['', '', '', '']);
+  $('tabRadarBase').innerHTML = R.radar_base && R.radar_base.length ? `<h2>Radar da Base de Conhecimento <small>posição normativa ${esc(R.posicao_normativa || '')} · 00-INDICE-E-RADAR.md (editado à mão)</small></h2>` +
+    tabela(['#', 'Item', 'Status', 'Prazo / gatilho', 'Impacto AMVOX'], R.radar_base.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="fonte">${esc(r[2])}</td><td class="fonte">${esc(r[3])}</td><td class="fonte">${esc(r[4])}</td></tr>`), ['', '', '', '', '']) : '';
+}
+
+// ---------------------------------------------------------------- PENDÊNCIAS & SAÚDE
+function desenhaPend(){
+  $('tabPend').innerHTML = `<h2>Pendências e itens a conferir <small>${D.pendencias.length} itens</small></h2>` +
+    tabela(['Item', 'Situação', 'Com quem'], D.pendencias.map(p => `<tr><td><b>${esc(p[0])}</b></td><td class="fonte">${esc(p[1])}</td><td>${esc(p[2])}</td></tr>`), ['', '', '']);
+  const S = D.saude;
+  $('tabSaude').innerHTML = `<h2>Saúde do app — ping e backup <small>rotina diária rt_ping_backup.py</small></h2>` + (!S ? '<div class="vazio">A rotina de ping e backup ainda não rodou.</div>' :
+    tabela(['Verificação', 'Situação', 'Detalhe'], [
+      ['Ping do banco (Supabase Free pausa após 7 dias sem uso)', S.supabase_ok, 'em ' + BRD(S.ping_em)],
+      ['Página do app no ar', S.app_ok, S.app_status || ''],
+      ['Dados do app = última geração no Mac', S.dados_em_dia, S.dados_detalhe || ''],
+      ['Backup completo no Mac (com dados)', !!(S.backup_local && S.backup_local.ok), S.backup_local ? `${esc(S.backup_local.arquivo || '')} · ${S.backup_local.tamanho_mb ?? '–'} MB · ${S.backup_local.qtde ?? '–'} cópias guardadas${S.backup_local.obs ? ' · ' + esc(S.backup_local.obs) : ''}` : ''],
+      ['Backup de scripts e parâmetros no Drive (sem dados)', !!(S.backup_drive && S.backup_drive.ok), S.backup_drive ? `${esc(S.backup_drive.arquivo || '')} · ${S.backup_drive.tamanho_mb ?? '–'} MB${S.backup_drive.obs ? ' · ' + esc(S.backup_drive.obs) : ''}` : ''],
+    ].map(([n, ok, d]) => `<tr><td>${n}</td><td>${ok ? '<span class="tag ok">OK</span>' : '<span class="tag er">Falhou</span>'}</td><td class="fonte">${d}</td></tr>`), ['', '', '']));
+  $('tabChk').innerHTML = `<h2>Conferências do modelo <small>partidas dobradas e fator médio de preço</small></h2>` +
+    tabela(['Cenário', 'Hip.', 'Lançamentos', 'Σ D − C', 'Fator de preço'], D.meta.checagens.map(c => `<tr><td>${esc(NCEN(c.cenario))}</td><td>${c.hip}</td><td class="n">${c.lancamentos.toLocaleString('pt-BR')}</td><td class="n">${(c.soma_dc || 0).toLocaleString('pt-BR', {minimumFractionDigits:2})}</td><td class="n">${(c.k || 0).toLocaleString('pt-BR', {minimumFractionDigits:4})}</td></tr>`));
+}
+
+inicia();
+</script>
+</body></html>
