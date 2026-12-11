@@ -55,6 +55,7 @@
   tr.tot td{font-weight:700;border-top:1px solid var(--line);background:#FAF9F7}
   tr.sub td{font-weight:700}
   tr.memo td{color:var(--muted);font-style:italic}
+  td.ac{background:var(--warn-bg)} td.hj{font-weight:700} tr.passou td{color:var(--muted)}
   tr.clic{cursor:pointer} tr.clic:hover td{background:#FAF9F7}
   th.cen{border-left:1px solid var(--line)} td.cen{border-left:1px solid #F1F0ED}
   .pct{color:var(--muted);font-size:12px}
@@ -89,6 +90,7 @@
   <button data-t="cx">Caixa (DFC)</button>
   <button data-t="sens">Sensibilidade IBS</button>
   <button data-t="par">Parâmetros</button>
+  <button data-t="leg">Legislação &amp; linha do tempo</button>
   <button data-t="radar">Radar legislativo</button>
   <button data-t="pend">Pendências &amp; saúde</button>
 </nav>
@@ -130,6 +132,13 @@
     <div class="cards" id="cardsPar"></div>
     <div class="painel rolar" id="tabPar"></div>
     <div class="painel rolar" id="tabPrem"></div>
+  </section>
+
+  <section class="tela" id="t-leg">
+    <div class="cards" id="cardsLeg"></div>
+    <div class="painel rolar" id="tabGrade"></div>
+    <div class="painel rolar" id="tabMarcos"></div>
+    <div class="painel rolar" id="tabNormas"></div>
   </section>
 
   <section class="tela" id="t-radar">
@@ -220,7 +229,7 @@ function montaControles(){
 function desenha(){
   $('hipNota').textContent = est.hip === 'H2' ? 'o valor líquido da mercadoria fica igual e o tributo novo é repassado ao cliente'
                                               : 'o total cobrado do cliente fica igual e a AMVOX absorve a diferença';
-  desenhaResumo(); desenhaDre(); desenhaPreco(); desenhaApu(); desenhaBp(); desenhaCx(); desenhaSens(); desenhaPar(); desenhaRadar(); desenhaPend();
+  desenhaResumo(); desenhaDre(); desenhaPreco(); desenhaApu(); desenhaBp(); desenhaCx(); desenhaSens(); desenhaPar(); desenhaLeg(); desenhaRadar(); desenhaPend();
 }
 const tabela = (cab, linhas, classes = []) => `<table><thead><tr>${cab.map((c, i) => `<th class="${classes[i] || (i ? 'n' : '')}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table>`;
 
@@ -340,7 +349,7 @@ function desenhaSens(){
   const L = D.sens.map(s => { const base = D.sens.find(x => x.hip === s.hip && x.ibs === D.resumo.aliquotas.ibs_pleno);
     return `<tr${s.hip === est.hip ? '' : ' class="memo"'}><td>${s.hip}</td><td class="n">${s.ibs.toLocaleString('pt-BR')}%</td><td class="n">${MIL(s.resultado_bruto)}</td><td class="n ${cls(s.resultado_bruto - base.resultado_bruto)}">${MILS(s.resultado_bruto - base.resultado_bruto)}</td><td class="n">${MIL(s.total_cobrado)}</td><td class="n">${PCTS(s.total_cobrado / base.total_cobrado - 1, 2)}</td></tr>`; });
   const sp = D.resumo.sens_pp;
-  $('tabSens').innerHTML = `<h2>Alíquota do IBS pleno (2033) <small>valor de trabalho ${D.resumo.aliquotas.ibs_pleno.toLocaleString('pt-BR')}% ± 1 p.p. · R$ mil</small></h2>` +
+  $('tabSens').innerHTML = `<h2>Alíquota do IBS pleno (2033) <small>premissa ${D.resumo.aliquotas.ibs_pleno.toLocaleString('pt-BR')}% ± 1 p.p. e o IBS que fecha 26,5% com a CBS · R$ mil</small></h2>` +
     tabela(['Hip.', 'IBS', 'Resultado bruto', 'Δ', 'Total cobrado nas vendas', 'Δ preço'], L) +
     `<div class="cards"><div class="kpi" style="cursor:default"><div class="t">H1 – preço parado</div><div class="v">${MIL(sp.H1_resultado)} mil</div><div class="s">de resultado por p.p. em ${esc(PER)}</div></div>
      <div class="kpi" style="cursor:default"><div class="t">H2 – repasse</div><div class="v">${PCTS(sp.H2_preco_pct / 100, 2)}</div><div class="s">no preço ao cliente por p.p.</div></div></div>` +
@@ -364,6 +373,32 @@ function desenhaPar(){
        <td class="fonte">${esc(p.fonte)}${p.obs ? '<br><i>' + esc(p.obs) + '</i>' : ''}</td></tr>`), ['', '', '', 'n', '', '', '', '']) : '<div class="vazio">Nenhum parâmetro com esses filtros.</div>');
   $('tabPrem').innerHTML = `<h2>Premissas dos cenários <small>premissas_f4.csv</small></h2>` +
     tabela(['Premissa', 'Valor', 'Status', 'Fonte e observação'], D.premissas.map(p => `<tr><td><b>${esc(p.premissa)}</b></td><td class="n">${esc(p.valor)} ${esc(p.unidade)}</td><td>${tagSt(p.status)}</td><td class="fonte">${esc(p.fonte)}<br><i>${esc(p.obs)}</i></td></tr>`), ['', 'n', '', '']);
+}
+
+// ---------------------------------------------------------------- LEGISLAÇÃO E LINHA DO TEMPO (F1)
+const dtBR = s => { const [d, m, a] = String(s || '').split('/'); return a ? new Date(+a, +m - 1, +d) : null; };
+function desenhaLeg(){
+  const L = D.legislacao;
+  if (!L) { $('cardsLeg').innerHTML = ''; $('tabGrade').innerHTML = '<div class="vazio">A base legislativa ainda não foi carregada.</div>'; $('tabMarcos').innerHTML = $('tabNormas').innerHTML = ''; return; }
+  const hoje = new Date(), anoHoje = hoje.getFullYear();
+  const nc = L.normas.filter(n => n.status === 'CONFERIDO').length;
+  const prox = L.marcos.filter(m => dtBR(m.data) >= hoje).sort((a, b) => dtBR(a.data) - dtBR(b.data));
+  const cel = L.grade.linhas.flatMap(l => l.cel), cc = cel.filter(c => c.st === 'CONFERIDO').length;
+  $('cardsLeg').innerHTML = `
+    <div class="kpi" style="cursor:default"><div class="t">Normas na base</div><div class="v">${L.normas.length}</div><div class="s">${nc} conferidas na fonte oficial · ${PCT(nc / L.normas.length)}</div></div>
+    <div class="kpi" style="cursor:default"><div class="t">Alíquotas da grade 2026–2033</div><div class="v">${cc} de ${cel.length}</div><div class="s">conferidas · ${PCT(cc / cel.length)} (o resto é premissa)</div></div>
+    <div class="kpi" style="cursor:default"><div class="t">Próximo marco</div><div class="v" style="font-size:19px">${prox.length ? esc(prox[0].data) : '–'}</div><div class="s">${prox.length ? esc(prox[0].evento) : 'nenhum marco futuro'}</div></div>`;
+  $('tabGrade').innerHTML = `<h2>Linha do tempo das alíquotas <small>o que vale em cada ano · amarelo = premissa a conferir</small></h2>` +
+    tabela(['Tributo', ...L.grade.anos.map(a => a === anoHoje ? a + ' (hoje)' : a)], L.grade.linhas.map(l =>
+      `<tr><td><b>${esc(l.tributo)}</b></td>${l.cel.map((c, i) => `<td class="n${c.st === 'A_CONFERIR' ? ' ac' : ''}${L.grade.anos[i] === anoHoje ? ' hj' : ''}" title="${esc(c.id)}${c.st ? ' · ' + esc(c.st) : ''}">${esc(c.v)}</td>`).join('')}</tr>`)) +
+    `<p class="nota">${esc(L.nota)}</p>`;
+  $('tabMarcos').innerHTML = `<h2>Marcos e prazos <small>${L.marcos.length} marcos · ${prox.length} ainda por vir</small></h2>` +
+    tabela(['Data', 'Tema', 'O que acontece', 'Fonte', 'Status', 'Impacto na AMVOX'], L.marcos.map(m =>
+      `<tr${dtBR(m.data) < hoje ? ' class="passou"' : ''}><td style="white-space:nowrap"><b>${esc(m.data)}</b></td><td>${esc(m.tema)}</td><td>${esc(m.evento)}</td><td class="fonte">${esc(m.fonte)}</td><td>${tagSt(m.status)}</td><td class="fonte">${esc(m.impacto_amvox)}</td></tr>`), ['', '', '', '', '', '']);
+  $('tabNormas').innerHTML = `<h2>Base legislativa <small>arquivo base_legislativa.csv no Mac · artigo só é citado depois de lido na fonte oficial</small></h2>` +
+    tabela(['Norma', 'Dispositivos usados', 'Onde entra no app', 'Status'], L.normas.map(n =>
+      `<tr><td>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener"><b>${esc(n.norma)}</b></a>` : `<b>${esc(n.norma)}</b>`}<br><span class="pct">${esc([n.data, n.publicacao].filter(Boolean).join(' · '))}</span></td>
+       <td class="fonte">${esc(n.dispositivos)}</td><td class="fonte">${esc(n.uso_no_app)}</td><td>${tagSt(n.status)}${n.conferido_em ? '<br><span class="pct">' + esc(n.conferido_em) + '</span>' : ''}${n.observacao ? '<br><span class="pct">' + esc(n.observacao) + '</span>' : ''}</td></tr>`), ['', '', '', '']);
 }
 
 // ---------------------------------------------------------------- RADAR LEGISLATIVO (rotina semanal rt_radar_legislativo.py)
