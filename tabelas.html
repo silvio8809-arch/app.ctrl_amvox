@@ -271,9 +271,12 @@
 
   <!-- AUDITORIA (ADM) -->
   <section class="tela" id="tela-auditoria">
-    <div class="aviso" style="margin-bottom:12px">Trilha de auditoria — <b>alterações de preço no TOTVS nos últimos 3 meses</b>, em <b>todas as tabelas do app</b>: 078 Base, internas (Pós-venda, Funcionários, Avarias), Suframa e clientes/redes. Fonte: livro-razão próprio de preços (retrato a cada refresh: valor antes × depois), complementado pelas vigências da DA1 e pelas linhas históricas substituídas (usadas APENAS como "preço anterior", devidamente rotuladas). Tabelas internas e de clientes acompanhadas desde 01/10/2026 — a posição completa anterior ao reajuste de +5% está congelada e com hash (SHA-256) na Controladoria. Ordem: código do menor para o maior; no mesmo código, a alteração mais recente primeiro.</div>
+    <div class="barra"><div class="chips" id="audModos"><button class="chip on" data-m="trilha">Trilha de alterações</button><button class="chip" data-m="ref">Referência 31/10 × hoje</button></div><span class="seg" id="audAvisoCarga"></span></div>
+    <div id="audTrilha">
+    <div class="aviso" style="margin-bottom:12px">Trilha de auditoria — <b>alterações de preço no TOTVS, período livre</b>, em <b>todas as tabelas ativas</b>: 078 Base, internas (Pós-venda, Funcionários, Avarias), Suframa, clientes/redes e promocionais (desde 11/12/2026). Fonte: livro-razão próprio de preços (retrato a cada refresh: valor antes × depois), complementado pelas vigências da DA1 e pelas linhas históricas substituídas (usadas APENAS como "preço anterior", devidamente rotuladas). As posições completas de 01/10/2026 (antes do reajuste de +5%) e de 31/10/2026 (referência do retorno de janeiro) estão congeladas e com hash (SHA-256) na Controladoria. Ordem: código do menor para o maior; no mesmo código, a alteração mais recente primeiro.</div>
     <div class="barra">
       <div class="chips" id="chipsTabA"></div>
+      <label class="seg">De <input type="date" id="audDe"></label><label class="seg">Até <input type="date" id="audAte"></label>
       <div class="acao"><span class="conta" id="contaA"></span><button class="btn" id="copiarA">Copiar CSV</button></div>
     </div>
     <div class="tbl-wrap">
@@ -283,6 +286,22 @@
         </tr></thead>
         <tbody id="corpoA"></tbody>
       </table>
+    </div>
+    </div>
+    <div id="audRef" style="display:none">
+    <div class="aviso" style="margin-bottom:12px">Referência do <b>retorno aos preços de outubro (jan/2027)</b>: preço de <b>31/10/2026</b> (posição congelada com hash SHA-256 na Controladoria) × preço de <b>hoje</b> no TOTVS (retrato diário do livro-razão). Só aparecem os itens que <b>diferem</b>. Marque cada um: <b>VOLTA</b> = promoção, volta ao preço de 31/10 em janeiro · <b>FICA</b> = correção, mantém o preço de hoje. Toda marcação fica registrada com usuário e horário.</div>
+    <div class="barra">
+      <div class="chips" id="chipsTabR"></div><div class="chips" id="chipsClR"></div>
+      <div class="acao"><span class="conta" id="contaR"></span><button class="btn" id="copiarR">Copiar CSV</button></div>
+    </div>
+    <div class="tbl-wrap">
+      <table style="min-width:980px">
+        <thead><tr>
+          <th>Tabela</th><th>Código</th><th>Modelo</th><th>Preço 31/10 (R$)</th><th>Preço hoje (R$)</th><th>Δ</th><th>Marcação</th><th>Situação</th><th>Últ. alteração</th>
+        </tr></thead>
+        <tbody id="corpoR"></tbody>
+      </table>
+    </div>
     </div>
   </section>
 
@@ -730,6 +749,7 @@ renderChipsTabC(); atualizaBotaoXLS();  /* render inicial vem do fluxo normal */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.tela').forEach(t=>t.classList.toggle('on',t.id==='tela-'+b.dataset.tela));
+  if(b.dataset.tela==='auditoria') carregaAud();   /* v0.43: histórico completo + referência 31/10, sob demanda */
 });
 // ADM
 document.getElementById('entrar').onclick=()=>{
@@ -896,38 +916,112 @@ document.getElementById('copiarS').onclick=()=>{
   okBotao('copiarS','Baixado ✓');
 };
 // ---- AUDITORIA (ADM) ----
+/* v0.43 (11/12/2026, Silvio — retorno aos preços de outubro em jan/2027): (a) PERÍODO LIVRE — todo o livro-razão vem do bloco
+   app_bloco 'tabelas_auditoria', baixado SÓ quando o ADM abre a aba (não pesa em quem consulta preço); sem o bloco, segue com
+   AUDIT (3 meses). (b) "Referência 31/10 × hoje" — itens que diferem da posição congelada de 31/10, com marcação VOLTA/FICA
+   gravada pela função preco_ref_classifica (072; histórico de quem/quando no banco). */
 const NOMES_TAB={'078':'078 Base Brasil','227':'Suframa ICMS+PIS/COF (227)','228':'Suframa ICMS (228)','229':'Suframa IPI (229)',
   '226':'Pós-venda (226)','225':'Funcionários (225)','221':'Avaria 51 (221)','220':'Avaria 52 (220)','219':'Avaria 53 (219)'};
 Object.entries(CLIENTES_TAB).forEach(([k,t])=>{ NOMES_TAB[k]=t.n+' ('+k+')'; });
-/* Filtros da Auditoria por grupo (v0.27, Silvio 01/10/2026: mostrar também internas e clientes/redes) */
+/* Filtros por grupo (v0.27; v0.43 + "Promocionais e outras" = tabelas ativas fora dos grupos, ex.: 217 BLACK FRIDAY) */
 const GRUPOS_A={'078':['078'],'226':['226'],'225':['225'],'aval':['221','220','219'],'suf':['229','228','227'],'cli':Object.keys(CLIENTES_TAB)};
-let tabA='todas', visA=[];
+const OPS_A=[['todas','Todas'],['078','078 Base'],['226','Pós-venda'],['225','Funcionários'],['aval','Avarias 51/52/53'],['suf','Suframa (227/228/229)'],['cli','Clientes e redes'],['outras','Promocionais e outras']];
+const noGrupo=(g,t)=>g==='todas'||(g==='outras'?!Object.values(GRUPOS_A).some(l=>l.includes(t)):(GRUPOS_A[g]||[g]).includes(t));
+let tabA='todas', visA=[], AUDX=null, CLASSX={}, tabR='todas', clR='todas', visR=[];
 function fdata(v){ return v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4); }
+function nomeTab(t){ return NOMES_TAB[t] || (AUDX&&AUDX.nomes[t] ? AUDX.nomes[t]+' ('+t+')' : t); }
+const isoDe=v=>v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8);
+(function(){ const h=new Date(), d=new Date(h.getTime()-90*864e5), f=x=>x.toISOString().slice(0,10);
+  document.getElementById('audDe').value=f(d); document.getElementById('audAte').value=f(h); })();
+['audDe','audAte'].forEach(id=>document.getElementById(id).onchange=()=>renderA());
+document.querySelectorAll('#audModos .chip').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#audModos .chip').forEach(x=>x.classList.toggle('on',x===b));
+  document.getElementById('audTrilha').style.display=b.dataset.m==='trilha'?'':'none';
+  document.getElementById('audRef').style.display=b.dataset.m==='ref'?'':'none';
+});
+async function carregaAud(){
+  if(AUDX||window.PAPEL!=='ADM') return;
+  const av=document.getElementById('audAvisoCarga'); av.textContent='carregando o histórico completo…';
+  try{
+    const {data,error}=await SB.from('app_bloco').select('texto').eq('pagina','tabelas_auditoria').eq('nome','auditoria').maybeSingle();
+    if(error||!data) throw (error||new Error('bloco ausente'));
+    AUDX=new Function(data.texto+';return {hist:AUD_HIST, ref:REF_OUT, nomes:AUD_NOMES};')();
+    const r=await SB.from('preco_ref_classif').select('tabela,codigo,classe,por,em').eq('ref',AUDX.ref.ref);
+    CLASSX={}; (r.data||[]).forEach(c=>{ CLASSX[c.tabela+'|'+c.codigo]=c; });
+    av.textContent=r.error?'⚠ marcações não lidas ('+r.error.message+')':'';
+  }catch(e){ AUDX=null; av.textContent='Histórico completo indisponível agora — mostrando os últimos 3 meses.'; }
+  renderA(); renderR();
+}
 function renderA(){
   const ct=document.getElementById('chipsTabA'); ct.innerHTML='';
-  const ops=[['todas','Todas'],['078','078 Base'],['226','Pós-venda'],['225','Funcionários'],['aval','Avarias 51/52/53'],['suf','Suframa (227/228/229)'],['cli','Clientes e redes']];
-  for(const [k,n] of ops){ const b=document.createElement('button'); b.className='chip'+(tabA===k?' on':'');
+  for(const [k,n] of OPS_A){ const b=document.createElement('button'); b.className='chip'+(tabA===k?' on':'');
     b.textContent=n; b.onclick=()=>{tabA=k;renderA();}; ct.appendChild(b); }
-  visA = AUDIT.filter(e=>tabA==='todas'||(GRUPOS_A[tabA]||[tabA]).includes(e[0]));
-  document.getElementById('contaA').textContent = visA.length+' alterações nos últimos 3 meses';
+  const de=(document.getElementById('audDe').value||'0000-00-00').replace(/-/g,''), ate=(document.getElementById('audAte').value||'9999-99-99').replace(/-/g,'');
+  const base=AUDX?AUDX.hist:AUDIT;
+  visA = base.filter(e=>noGrupo(tabA,e[0])&&e[1]>=de&&e[1]<=ate)
+             .sort((a,b)=>a[2]<b[2]?-1:a[2]>b[2]?1:(a[1]<b[1]?1:a[1]>b[1]?-1:0));
+  document.getElementById('contaA').textContent = visA.length+' alterações no período'+(AUDX?'':' (últimos 3 meses)');
   document.getElementById('corpoA').innerHTML = visA.length ? visA.map(e=>{
     const [tab,vig,cod,mod,ant,novo]=e;
-    const delta = ant!=null ? (novo/ant-1) : null;
+    const delta = (ant!=null&&novo!=null) ? (novo/ant-1) : null;
     const semAnt = delta==null && /ⓘ$/.test(mod);         // backfill sem linha anterior na DA1
     const dtxt = delta!=null ? (delta*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1,signDisplay:'always'})+'%'
+                             : novo==null ? '<span class="badge b-sem">SAIU</span>'
                              : (semAnt ? '<span class="badge b-incl" title="O TOTVS não guardou o preço anterior (alterado por cima). A posição completa de 01/10/2026 está congelada na Controladoria.">SEM ANTERIOR NO TOTVS</span>'
                                        : '<span class="badge b-incl">INCLUSÃO</span>');
     return `<tr style="cursor:default"><td class="num" style="text-align:left">${fdata(vig)}</td><td class="cod" style="text-align:left">${cod}</td>`+
-      `<td style="text-align:left"><span class="mod">${mod.replace(/ ⓘ$/,'')}</span></td><td style="text-align:left"><span class="seg">${NOMES_TAB[tab]||tab}</span></td>`+
-      `<td class="num">${ant!=null?fmt(ant):'—'}</td><td class="num dest">${fmt(novo)}</td><td class="num">${dtxt}</td></tr>`;
+      `<td style="text-align:left"><span class="mod">${mod.replace(/ ⓘ$/,'')}</span></td><td style="text-align:left"><span class="seg">${nomeTab(tab)}</span></td>`+
+      `<td class="num">${ant!=null?fmt(ant):'—'}</td><td class="num dest">${novo!=null?fmt(novo):'—'}</td><td class="num">${dtxt}</td></tr>`;
   }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:22px">Nenhuma alteração no período para esta tabela.</td></tr>';
 }
 document.getElementById('copiarA').onclick=async()=>{
   const cab='Data;Tabela;Codigo;Modelo;Antes;Depois;Delta_pct';
-  const ln=visA.map(e=>{const dl=e[4]!=null?(((e[5]/e[4]-1)*100).toFixed(1)).replace('.',','):(/ⓘ$/.test(e[3])?'SEM ANTERIOR NO TOTVS':'INCLUSAO');
-    return [fdata(e[1]),NOMES_TAB[e[0]]||e[0],e[2],e[3].replace(/ ⓘ$/,''),e[4]!=null?String(e[4]).replace('.',','):'',String(e[5]).replace('.',','),dl].join(';');});
+  const ln=visA.map(e=>{const dl=(e[4]!=null&&e[5]!=null)?(((e[5]/e[4]-1)*100).toFixed(1)).replace('.',','):(e[5]==null?'SAIU':(/ⓘ$/.test(e[3])?'SEM ANTERIOR NO TOTVS':'INCLUSAO'));
+    return [fdata(e[1]),nomeTab(e[0]),e[2],e[3].replace(/ ⓘ$/,''),e[4]!=null?String(e[4]).replace('.',','):'',e[5]!=null?String(e[5]).replace('.',','):'',dl].join(';');});
   try{await navigator.clipboard.writeText([cab,...ln].join('\n'));
     const b=document.getElementById('copiarA');b.textContent='Copiado ✓';setTimeout(()=>b.textContent='Copiar CSV',1600);}
+  catch(e){alert('Não foi possível copiar.');}
+};
+const CL_R=[['todas','Todas'],['sem','Sem marcação'],['VOLTA','Volta (promoção)'],['FICA','Fica (correção)']];
+function renderR(){
+  const corpo=document.getElementById('corpoR');
+  if(!AUDX){ corpo.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:22px">Referência indisponível — abra a aba de novo em instantes.</td></tr>'; return; }
+  const ct=document.getElementById('chipsTabR'); ct.innerHTML='';
+  for(const [k,n] of OPS_A){ const b=document.createElement('button'); b.className='chip'+(tabR===k?' on':'');
+    b.textContent=n; b.onclick=()=>{tabR=k;renderR();}; ct.appendChild(b); }
+  const cc=document.getElementById('chipsClR'); cc.innerHTML='';
+  for(const [k,n] of CL_R){ const b=document.createElement('button'); b.className='chip'+(clR===k?' on':'');
+    b.textContent=n; b.onclick=()=>{clR=k;renderR();}; cc.appendChild(b); }
+  const it=AUDX.ref.itens;
+  visR=it.filter(i=>{ const c=(CLASSX[i[0]+'|'+i[1]]||{}).classe; return noGrupo(tabR,i[0])&&(clR==='todas'||(clR==='sem'?!c:c===clR)); });
+  const nV=it.filter(i=>(CLASSX[i[0]+'|'+i[1]]||{}).classe==='VOLTA').length, nF=it.filter(i=>(CLASSX[i[0]+'|'+i[1]]||{}).classe==='FICA').length;
+  document.getElementById('contaR').textContent=visR.length+' de '+it.length+' itens · volta '+nV+' · fica '+nF+' · sem marcação '+(it.length-nV-nF);
+  corpo.innerHTML = visR.length ? visR.map(i=>{
+    const [tab,cod,mod,pref,phj,sit,ult]=i, k=tab+'|'+cod, c=CLASSX[k]||{};
+    const d=(pref!=null&&phj!=null)?((phj/pref-1)*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1,signDisplay:'always'})+'%':'';
+    const tit=c.classe?`title="${c.classe} por ${c.por} em ${new Date(c.em).toLocaleString('pt-BR')}"`:'';
+    return `<tr style="cursor:default"><td style="text-align:left"><span class="seg">${nomeTab(tab)}</span></td><td class="cod" style="text-align:left">${cod}</td>`+
+      `<td style="text-align:left"><span class="mod">${mod}</span></td><td class="num">${pref!=null?fmt(pref):'—'}</td><td class="num dest">${phj!=null?fmt(phj):'—'}</td>`+
+      `<td class="num">${d}</td>`+
+      `<td style="text-align:left"><select data-k="${k}" ${tit}><option value="">—</option><option value="VOLTA"${c.classe==='VOLTA'?' selected':''}>VOLTA</option>`+
+      `<option value="FICA"${c.classe==='FICA'?' selected':''}>FICA</option></select></td>`+
+      `<td style="text-align:left"><span class="seg">${sit}</span></td><td class="num" style="text-align:left">${ult?fdata(ult):''}</td></tr>`;
+  }).join('') : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:22px">Nenhum item neste filtro.</td></tr>';
+  corpo.querySelectorAll('select[data-k]').forEach(sel=>sel.onchange=async()=>{
+    const [tab,cod]=sel.dataset.k.split('|'), v=sel.value||null; sel.disabled=true;
+    const {error}=await SB.rpc('preco_ref_classifica',{p_ref:AUDX.ref.ref,p_tabela:tab,p_codigo:cod,p_classe:v,p_obs:null});
+    if(error){ alert('Marcação NÃO gravada: '+error.message); sel.value=(CLASSX[sel.dataset.k]||{}).classe||''; sel.disabled=false; return; }
+    if(v) CLASSX[sel.dataset.k]={tabela:tab,codigo:cod,classe:v,por:window.USUARIO_EMAIL,em:new Date().toISOString()}; else delete CLASSX[sel.dataset.k];
+    renderR();
+  });
+}
+document.getElementById('copiarR').onclick=async()=>{
+  const cab='Tabela;Codigo;Modelo;Preco_31_10;Preco_hoje;Delta_pct;Situacao;Ultima_alteracao;Marcacao;Marcado_por;Marcado_em';
+  const ln=visR.map(i=>{ const c=CLASSX[i[0]+'|'+i[1]]||{};
+    return [nomeTab(i[0]),i[1],i[2],i[3]!=null?String(i[3]).replace('.',','):'',i[4]!=null?String(i[4]).replace('.',','):'',
+      (i[3]!=null&&i[4]!=null)?(((i[4]/i[3]-1)*100).toFixed(1)).replace('.',','):'',i[5],i[6]?fdata(i[6]):'',c.classe||'',c.por||'',c.em||''].join(';'); });
+  try{await navigator.clipboard.writeText([cab,...ln].join('\n'));
+    const b=document.getElementById('copiarR');b.textContent='Copiado ✓';setTimeout(()=>b.textContent='Copiar CSV',1600);}
   catch(e){alert('Não foi possível copiar.');}
 };
 // ---- SIMULADOR PREÇO LÍQUIDO (grade multi-item — único acessível ao GERENTE) ----
