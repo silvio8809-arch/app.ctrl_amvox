@@ -101,7 +101,7 @@
 
   <section class="tela on" id="t-resumo" hidden>
     <div class="cards" id="cardsCen"></div>
-    <div class="painel"><h2>Achados <small>semestre jun–nov/26 como régua — contrafactual estático, não é previsão de vendas</small></h2><ol class="achados" id="achados"></ol></div>
+    <div class="painel"><h2>Achados <small id="achadosReg">contrafactual estático, não é previsão de vendas</small></h2><ol class="achados" id="achados"></ol></div>
     <div class="painel rolar" id="comparaCen"></div>
   </section>
 
@@ -160,6 +160,7 @@ const MESN = ['', 'jan','fev','mar','abr','mai','jun','jul','ago','set','out','n
 const MES = am => MESN[+am.slice(4)] + '/' + am.slice(2, 4);
 const BRD = s => s ? new Date(s).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'}) : '–';
 let D = null;
+let PER = 'Período';   // rótulo da janela (F6: '12 meses'), vem de D.meta.periodo
 const est = { hip:'H2', cen:'2027', dreVer:'sem', dreCen:'2027', parSt:'', parFam:'', parQ:'', parUsado:false };
 const CEN = () => D.meta.cenarios;
 const NCEN = c => c === 'ATUAL' ? 'Hoje (2026)' : c;
@@ -192,6 +193,8 @@ async function inicia(){
   }
   $('status').remove();
   document.querySelectorAll('.tela').forEach(s => s.hidden = false);
+  PER = D.meta.periodo || 'Semestre';
+  $('achadosReg').textContent = (D.meta.janela ? PER + ' (' + D.meta.janela + ') como régua' : 'semestre como régua') + ' — contrafactual estático, não é previsão de vendas';
   $('baseInfo').innerHTML = 'Base: ' + esc(D.meta.base) + '<br>Cenários gerados em ' + BRD(D.meta.gerado_em);
   montaControles(); desenha();
 }
@@ -202,7 +205,7 @@ function chips(el, ops, chave, aoMudar){
 }
 function montaControles(){
   chips('chipsHip', D.meta.hipoteses.map(h => [h, D.meta.hip_nome[h]]), 'hip', desenha);
-  chips('chipsDre', [['sem', 'Semestre por cenário'], ['mes', 'Mês a mês']], 'dreVer', desenhaDre);
+  chips('chipsDre', [['sem', (D.meta.periodo || 'Semestre') + ' por cenário'], ['mes', 'Mês a mês']], 'dreVer', desenhaDre);
   chips('chipsCenMes', CEN().map(c => [c, NCEN(c)]), 'dreCen', desenhaDre);
   const fams = [...new Set(D.parametros.map(p => p.familia))];
   $('parFam').innerHTML = '<option value="">Todas</option>' + fams.map(f => `<option>${esc(f)}</option>`).join('');
@@ -229,7 +232,7 @@ function desenhaResumo(){
       <div class="v">${MIL(r.resultado_bruto)} <span class="pct">mil</span></div>
       <div class="s">${c === 'ATUAL' ? 'base de comparação' : `<b class="${cls(dlt)}">${MILS(dlt)} mil</b> (${PCTS(dlt / at.resultado_bruto)}) × hoje`}<br>
       Preço ao cliente: ${c === 'ATUAL' ? '–' : `<b>${PCTS(r.total_cobrado / at.total_cobrado - 1)}</b>`} · CBS+IBS: ${c === 'ATUAL' ? '–' : MILS(r.cbs_ibs_liquido) + ' mil'}<br>
-      FCBF (memória): ${MIL(r.fcbf)} mil · Caixa no semestre: ${MILS(r.caixa - at.caixa)} mil</div></button>`; }).join('');
+      FCBF (memória): ${MIL(r.fcbf)} mil · Caixa em ${esc(PER)}: ${MILS(r.caixa - at.caixa)} mil</div></button>`; }).join('');
   $('cardsCen').onclick = e => { const b = e.target.closest('.kpi'); if (!b) return; est.cen = b.dataset.c; desenhaResumo(); };
   $('achados').innerHTML = D.resumo.achados.map(a => `<li>${esc(a)}</li>`).join('');
   // comparativo ATUAL × cenário escolhido (card = filtro)
@@ -252,7 +255,7 @@ function desenhaDre(){
   $('rotCenMes').style.display = $('chipsCenMes').style.display = mes ? '' : 'none';
   const cols = mes ? D.meta.meses.map(am => ({ k:am, nome:MES(am), t:totaisDre(h, est.dreCen, am), f:fcbfDe(h, est.dreCen, am) }))
                    : CEN().map(c => ({ k:c, nome:NCEN(c), t:totaisDre(h, c), f:fcbfDe(h, c), d312:D.dre.despesas_312[h + '|' + c] }));
-  if (mes) { const tt = totaisDre(h, est.dreCen); cols.push({ k:'sem', nome:'Semestre', t:tt, f:fcbfDe(h, est.dreCen) }); }
+  if (mes) { const tt = totaisDre(h, est.dreCen); cols.push({ k:'sem', nome:PER, t:tt, f:fcbfDe(h, est.dreCen) }); }
   const cel = (v, rb) => `<td class="n cen">${MIL(v)}</td><td class="n pct">${PCT(v / rb)}</td>`;
   const linha = (nome, f, cl = '') => `<tr class="${cl}"><td>${nome}</td>${cols.map(c => cel(f(c), c.t.RECEITA_BRUTA)).join('')}</tr>`;
   const soma = (c, filtro) => D.dre.linhas.filter(filtro).reduce((s, l) => s + (c.t[l.id] || 0), 0);
@@ -266,7 +269,7 @@ function desenhaDre(){
   L.push(linha('Resultado bruto com FCBF', c => soma(c, () => true) + c.f, 'sub'));
   if (!mes) { L.push(linha('Despesas 312 do motor (bonificação, troca, DIFAL)', c => c.d312 || 0));
               L.push(linha('Efeito antes do IR (sem FCBF)', c => soma(c, () => true) + (c.d312 || 0), 'tot')); }
-  $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'do semestre por cenário'} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % da receita bruta</small></h2>` +
+  $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'de ' + esc(PER) + ' por cenário'} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % da receita bruta</small></h2>` +
     `<table><thead><tr><th>Linha</th>${cols.map(c => `<th class="n cen">${esc(c.nome)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
     `<p class="nota">Despesas operacionais, financeiras e IRPJ/CSLL não entram (iguais nos cenários ou fora do escopo). CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
 }
@@ -278,7 +281,7 @@ function desenhaPreco(){
   const L = comp.map(([k, n]) => `<tr><td>${n}</td>${CEN().map(c => { const p = D.preco[h + '|' + c]; return `<td class="n cen">${MIL(p[k])}</td><td class="n pct">${PCT(p[k] / p.TOTAL)}</td>`; }).join('')}</tr>`);
   L.push(`<tr class="tot"><td>Total cobrado do cliente</td>${CEN().map(c => { const p = D.preco[h + '|' + c]; return `<td class="n cen">${MIL(p.TOTAL)}</td><td class="n pct">100,0%</td>`; }).join('')}</tr>`);
   L.push(`<tr class="sub"><td>Δ do total × hoje</td>${CEN().map(c => { const p = D.preco[h + '|' + c], v = p.TOTAL / at.TOTAL - 1; return `<td class="n cen ${cls(v * 1e6)}">${c === 'ATUAL' ? '–' : PCTS(v)}</td><td></td>`; }).join('')}</tr>`);
-  $('tabPreco').innerHTML = `<h2>Quanto o cliente paga — vendas onerosas do semestre <small>${esc(D.meta.hip_nome[h])} · R$ mil e % do total cobrado</small></h2>` +
+  $('tabPreco').innerHTML = `<h2>Quanto o cliente paga — vendas onerosas de ${esc(PER)} <small>${esc(D.meta.hip_nome[h])} · R$ mil e % do total cobrado</small></h2>` +
     `<table><thead><tr><th>Componente</th>${CEN().map(c => `<th class="n cen">${NCEN(c)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
     `<p class="nota">${h === 'H2' ? 'Em H2 a mercadoria fica mais barata (sai o ICMS/PIS/COFINS embutido) e o tributo novo vem destacado; em 2033 o total sobe porque o PROBAHIA deixa de reduzir o tributo efetivo.'
       : 'Em H1 o total é o mesmo por construção (a pequena sobra é ST arredondada); a diferença fica no resultado da AMVOX.'}</p>`;
@@ -290,12 +293,12 @@ function desenhaApu(){
   D.apuracao.valores.forEach(([hh, c, am, t, v]) => { if (hh !== h) return; s[c + '|' + t] = (s[c + '|' + t] || 0) + v; if (c === est.cen || (est.cen === 'ATUAL' && c === 'ATUAL')) sm[am + '|' + t] = (sm[am + '|' + t] || 0) + v; });
   const L = T.map(t => `<tr><td>${t}</td>${CEN().map(c => `<td class="n cen ${c !== 'ATUAL' ? cls(-(s[c + '|' + t] || 0) + (s['ATUAL|' + t] || 0)) : ''}">${MIL(s[c + '|' + t] || 0)}</td>`).join('')}</tr>`);
   L.push(`<tr class="tot"><td>Total líquido</td>${CEN().map(c => `<td class="n cen">${MIL(T.reduce((a, t) => a + (s[c + '|' + t] || 0), 0))}</td>`).join('')}</tr>`);
-  $('tabApu').innerHTML = `<h2>Apuração no semestre <small>${esc(D.meta.hip_nome[h])} · R$ mil · + a recolher, − saldo credor · verde = paga menos que hoje</small></h2>` +
+  $('tabApu').innerHTML = `<h2>Apuração em ${esc(PER)} <small>${esc(D.meta.hip_nome[h])} · R$ mil · + a recolher, − saldo credor · verde = paga menos que hoje</small></h2>` +
     tabela(['Tributo', ...CEN().map(NCEN)], L, ['', 'n cen', 'n cen', 'n cen', 'n cen']) +
-    `<p class="nota">ICMS quase zero em todos: o estorno de 100% do PROBAHIA (filial 010102) zera o débito próprio. IPI 2027+: só 8518.22 (15%) e 8504.40.10 (5%) continuam; os insumos importados zeram e levam junto o crédito. CBS/IBS credora: compras do semestre maiores que o CMV e crédito novo sobre serviços.</p>`;
+    `<p class="nota">ICMS quase zero em todos: o estorno de 100% do PROBAHIA (filial 010102) zera o débito próprio. IPI 2027+: só 8518.22 (15%) e 8504.40.10 (5%) continuam; os insumos importados zeram e levam junto o crédito. CBS/IBS credora: compras da janela maiores que o CMV e crédito novo sobre serviços.</p>`;
   const M = D.meta.meses, c = est.cen;
   $('tabApuMes').innerHTML = `<h2>Mês a mês · ${esc(NCEN(c))} <small>R$ mil · escolha o cenário nos cards do Resumo</small></h2>` +
-    tabela(['Tributo', ...M.map(MES), 'Semestre'], T.map(t => `<tr><td>${t}</td>${M.map(am => `<td class="n">${MIL(sm[am + '|' + t] || 0)}</td>`).join('')}<td class="n"><b>${MIL(s[c + '|' + t] || 0)}</b></td></tr>`));
+    tabela(['Tributo', ...M.map(MES), PER], T.map(t => `<tr><td>${t}</td>${M.map(am => `<td class="n">${MIL(sm[am + '|' + t] || 0)}</td>`).join('')}<td class="n"><b>${MIL(s[c + '|' + t] || 0)}</b></td></tr>`));
 }
 
 // ---------------------------------------------------------------- BALANÇO
@@ -323,9 +326,9 @@ function desenhaCx(){
   const tot = c => O.reduce((a, o) => a + (s[c + '|' + o.id] || 0), 0);
   const L = O.map(o => `<tr><td>${esc(o.nome)}</td><td class="n cen">${MIL(s['ATUAL|' + o.id] || 0)}</td>${CEN().slice(1).map(c => { const d = (s[c + '|' + o.id] || 0) - (s['ATUAL|' + o.id] || 0); return `<td class="n cen ${cls(d)}">${MILS(d)}</td>`; }).join('')}</tr>`);
   L.push(`<tr class="tot"><td>Variação de caixa</td><td class="n cen">${MIL(tot('ATUAL'))}</td>${CEN().slice(1).map(c => `<td class="n cen ${cls(tot(c) - tot('ATUAL'))}">${MILS(tot(c) - tot('ATUAL'))}</td>`).join('')}</tr>`);
-  $('tabCx').innerHTML = `<h2>DFC incremental do semestre <small>${esc(D.meta.hip_nome[h])} · R$ mil · fluxo de hoje e Δ de cada cenário</small></h2>` +
+  $('tabCx').innerHTML = `<h2>DFC incremental de ${esc(PER)} <small>${esc(D.meta.hip_nome[h])} · R$ mil · fluxo de hoje e Δ de cada cenário</small></h2>` +
     tabela(['Origem', 'Hoje (fluxo)', ...CEN().slice(1).map(c => 'Δ ' + c)], L, ['', 'n cen', 'n cen', 'n cen', 'n cen']) +
-    `<p class="nota">O fluxo de hoje é só o do modelo (vendas e compras do semestre com PMR/PMP de 60 dias), não o extrato. O que vence depois de nov/26 está no Δ de clientes, fornecedores e tributos do balanço.</p>`;
+    `<p class="nota">O fluxo de hoje é só o do modelo (vendas e compras da janela com PMR/PMP de 60 dias), não o extrato. O que vence depois de nov/26 está no Δ de clientes, fornecedores e tributos do balanço.</p>`;
   const M = D.meta.meses;
   $('tabCxMes').innerHTML = `<h2>Δ de caixa por mês <small>R$ mil</small></h2>` +
     tabela(['Cenário', ...M.map(MES), 'Acumulado'], CEN().slice(1).map(c => { let ac = 0;
@@ -339,7 +342,7 @@ function desenhaSens(){
   const sp = D.resumo.sens_pp;
   $('tabSens').innerHTML = `<h2>Alíquota do IBS pleno (2033) <small>valor de trabalho ${D.resumo.aliquotas.ibs_pleno.toLocaleString('pt-BR')}% ± 1 p.p. · R$ mil</small></h2>` +
     tabela(['Hip.', 'IBS', 'Resultado bruto', 'Δ', 'Total cobrado nas vendas', 'Δ preço'], L) +
-    `<div class="cards"><div class="kpi" style="cursor:default"><div class="t">H1 – preço parado</div><div class="v">${MIL(sp.H1_resultado)} mil</div><div class="s">de resultado por p.p. no semestre (≈ ${MIL(2 * sp.H1_resultado)} mil/ano)</div></div>
+    `<div class="cards"><div class="kpi" style="cursor:default"><div class="t">H1 – preço parado</div><div class="v">${MIL(sp.H1_resultado)} mil</div><div class="s">de resultado por p.p. em ${esc(PER)}</div></div>
      <div class="kpi" style="cursor:default"><div class="t">H2 – repasse</div><div class="v">${PCTS(sp.H2_preco_pct / 100, 2)}</div><div class="s">no preço ao cliente por p.p.</div></div></div>` +
     `<p class="nota">Em 2029–2032 o IBS é ${D.resumo.aliquotas.ibs_pleno.toLocaleString('pt-BR')}% × (1 − fator do ICMS): o efeito por p.p. é 10%/20%/30%/40% do de 2033.</p>`;
 }
