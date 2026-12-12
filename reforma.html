@@ -279,7 +279,7 @@ function desenhaDre(){
     else if (e.tipo === 'linha') L.push(linha(esc(e.nome), c => so(c, e.ids)));
     else if (e.tipo === 'total') L.push(linha(esc(e.nome), c => so(c, e.ids), 'sub'));
     else if (e.tipo === 'destaque') L.push(linha(esc(e.nome), c => so(c, e.ids), 'tot'));
-    else if (e.tipo === 'pct') L.push(pctLinha(esc(e.nome), c => so(c, e.ids) / so(c, e.den)));
+    else if (e.tipo === 'pct') L.push(pctLinha(esc(e.nome), c => (e.neg ? -1 : 1) * so(c, e.ids) / so(c, e.den)));
     else if (e.tipo === 'fcbf') L.push(linha(esc(e.nome), c => c.f, 'memo'));
     else if (e.tipo === 'totfcbf') L.push(linha(esc(e.nome), c => so(c, e.ids) + c.f, 'sub'));
     else if (e.tipo === 'memo') L.push(linha(esc(e.nome), c => so(c, e.ids), 'memo'));
@@ -293,7 +293,7 @@ function desenhaDre(){
   }
   $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'de ' + esc(PER) + ' por cenário'} <small>${esc(D.meta.hip_nome[h])} · layout da DRE TCP até a margem de contribuição · R$ mil e % da receita bruta</small></h2>` +
     `<table><thead><tr><th>Linha</th>${cols.map(c => `<th class="n cen">${esc(c.nome)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
-    `<p class="nota">Receita, deduções, CMV e folha da produção vêm do motor (mudam com o cenário). Fretes e armazenagem, comissões, frete marítimo adicional e bonificação em mercadoria vêm do realizado de ${esc(PER)} (razão sem a apuração do resultado) e ficam iguais em todos os cenários – premissa: base de comissão e de frete sem tributo. Bonificações em produtos = realizado + a variação do motor (custo e tributos da nota de bonificação). Mão de obra direta = folha da produção (31103); a DRE TCP usa o rateio da folha. As margens (%) são sobre a receita líquida, como na DRE TCP. O "resultado bruto" do resumo = lucro bruto + frete marítimo adicional. Despesas operacionais, financeiras e IRPJ/CSLL não entram. CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
+    `<p class="nota">Receita, deduções, CMV e folha da produção vêm do motor (mudam com o cenário). Fretes e armazenagem, comissões, frete marítimo adicional e bonificação em mercadoria vêm do realizado de ${esc(PER)} (razão sem a apuração do resultado) e ficam iguais em todos os cenários – premissa: base de comissão e de frete sem tributo. Bonificações em produtos = realizado + a variação do motor (custo e tributos da nota de bonificação). Mão de obra direta = folha da produção (31103); a DRE TCP usa o rateio da folha. As margens (%) são sobre a receita líquida, como na DRE TCP. A carga tributária da venda é a régua de impostos da margem (skill margem: hoje 15% fixos nas propostas e na MC prevista) – (ICMS − PROBAHIA + IPI + PIS/COFINS + CBS/IBS) ÷ total de faturamento; a régua precisa ser revista para 2027. O "resultado bruto" do resumo = lucro bruto + frete marítimo adicional. Despesas operacionais, financeiras e IRPJ/CSLL não entram. CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
 }
 
 // ---------------------------------------------------------------- PREÇO
