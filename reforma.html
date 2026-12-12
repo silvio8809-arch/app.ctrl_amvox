@@ -64,6 +64,7 @@
   .tag.ok{background:var(--ok-bg);color:var(--ok)} .tag.ac{background:var(--warn-bg);color:var(--warn)} .tag.er{background:var(--neg-bg);color:var(--neg)}
   .tag.cz{background:#EEF1F6;color:#5B6478}
   .nota{font-size:12.5px;color:var(--muted);margin:8px 2px 0}
+  ol.exp{margin:6px 0 8px 18px;padding:0} ol.exp li{margin:5px 0;line-height:1.45} #tabCred p{line-height:1.5;margin:6px 2px}
   .aviso{background:var(--warn-bg);border:1px solid #F5D98B;color:#6B4E00;border-radius:10px;padding:10px 14px;font-size:13px;margin-top:14px}
   .achados{margin:0;padding-left:20px} .achados li{margin:6px 0}
   .vazio{color:var(--muted);padding:14px 4px}
@@ -114,6 +115,7 @@ tr.pctl td{font-style:italic;color:#555}
       <div class="barra"><span class="rot">Ver</span><div class="chips" id="chipsDre"></div><span class="rot" id="rotCenMes">Cenário</span><div class="chips" id="chipsCenMes"></div></div>
     </div>
     <div class="painel rolar" id="tabDre"></div>
+    <div class="painel rolar" id="tabCred"></div>
   </section>
 
   <section class="tela" id="t-preco"><div class="painel rolar" id="tabPreco"></div></section>
@@ -231,7 +233,7 @@ function montaControles(){
 function desenha(){
   $('hipNota').textContent = est.hip === 'H2' ? 'o valor líquido da mercadoria fica igual e o tributo novo é repassado ao cliente'
                                               : 'o total cobrado do cliente fica igual e a AMVOX absorve a diferença';
-  desenhaResumo(); desenhaDre(); desenhaPreco(); desenhaApu(); desenhaBp(); desenhaCx(); desenhaSens(); desenhaPar(); desenhaLeg(); desenhaRadar(); desenhaPend();
+  desenhaResumo(); desenhaDre(); desenhaCred(); desenhaPreco(); desenhaApu(); desenhaBp(); desenhaCx(); desenhaSens(); desenhaPar(); desenhaLeg(); desenhaRadar(); desenhaPend();
 }
 const tabela = (cab, linhas, classes = []) => `<table><thead><tr>${cab.map((c, i) => `<th class="${classes[i] || (i ? 'n' : '')}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table>`;
 
@@ -294,6 +296,45 @@ function desenhaDre(){
   $('tabDre').innerHTML = `<h2>DRE ${mes ? 'mês a mês · ' + esc(NCEN(est.dreCen)) : 'de ' + esc(PER) + ' por cenário'} <small>${esc(D.meta.hip_nome[h])} · layout da DRE TCP até a margem de contribuição · R$ mil e % da receita bruta</small></h2>` +
     `<table><thead><tr><th>Linha</th>${cols.map(c => `<th class="n cen">${esc(c.nome)}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>` +
     `<p class="nota">Receita, deduções, CMV e folha da produção vêm do motor (mudam com o cenário). Fretes e armazenagem, comissões, frete marítimo adicional e bonificação em mercadoria vêm do realizado de ${esc(PER)} (razão sem a apuração do resultado) e ficam iguais em todos os cenários – premissa: base de comissão e de frete sem tributo. Bonificações em produtos = realizado + a variação do motor (custo e tributos da nota de bonificação). Mão de obra direta = folha da produção (31103); a DRE TCP usa o rateio da folha. As margens (%) são sobre a receita líquida, como na DRE TCP. A carga tributária da venda é a régua de impostos da margem (skill margem: hoje 15% fixos nas propostas e na MC prevista) – (ICMS − PROBAHIA + IPI + PIS/COFINS + CBS/IBS) ÷ total de faturamento; a régua precisa ser revista para 2027. O "resultado bruto" do resumo = lucro bruto + frete marítimo adicional. Despesas operacionais, financeiras e IRPJ/CSLL não entram. CBS e IBS usam contas novas (3110103008/009) que ainda não existem no plano de contas.</p>`;
+}
+
+// ---------------------------------------------------------------- POR QUE A MARGEM NÃO MUDA + CRÉDITOS DA CBS
+// Silvio 11/12/2026: "uma seção abaixo da DRE explicando por que as margens não mudam apesar da troca do PIS e COFINS pela CBS,
+// e quais créditos estão sendo considerados no cálculo da CBS (toma crédito de tudo?)". LC 214 arts. 47 e 57 conferidos no texto oficial.
+function desenhaCred(){
+  const K = D.dre.creditos, h = est.hip;
+  if (!K) { $('tabCred').innerHTML = ''; return; }
+  const tcp = D.dre.tcp || [], ach = nm => (tcp.find(e => e.nome === nm) || {}).ids || [];
+  const tot = (c, ids) => { const t = totaisDre(h, c); return ids.reduce((s, i) => s + (t[i] || 0), 0); };
+  const RL = c => tot(c, ach('Receita líquida')), MC = c => tot(c, ach('Margem de contribuição'));
+  const LB = c => tot(c, ach('Lucro bruto')), CMV = c => tot(c, ['CMV_LIQ']);
+  const pc = c => -tot(c, ['DED_PIS', 'DED_COFINS']), cb = c => -tot(c, ['DED_CBS', 'DED_IBS']);
+  const V = c => K.valores[h + '|' + c], tc = c => Object.values(V(c).grupos).reduce((s, g) => s + g[1], 0);
+  const sal = c => V(c).debito - tc(c), cs = CEN();
+  const p = (a, b) => PCT(a / b);
+  // ---- tabela de créditos
+  const cel = (v, t) => `<td class="n cen">${MIL(v)}</td><td class="n pct">${t ? PCT(v / t) : ''}</td>`;
+  const base = g => V('ATUAL').grupos[g][0];
+  const L = [`<tr><td>Débito sobre as vendas <small>(hoje PIS/COFINS · depois CBS + IBS)</small></td><td class="n">–</td>${cs.map(c => cel(V(c).debito)).join('')}</tr>`];
+  K.nomes.forEach(g => L.push(`<tr><td>(−) ${esc(g.nome)}</td><td class="n">${MIL(base(g.id))}</td>${cs.map(c => cel(V(c).grupos[g.id][1], tc(c))).join('')}</tr>`));
+  L.push(`<tr class="sub"><td>Total de créditos</td><td class="n">${MIL(K.nomes.reduce((s, g) => s + base(g.id), 0))}</td>${cs.map(c => cel(tc(c), tc(c))).join('')}</tr>`);
+  L.push(`<tr class="tot"><td>Saldo do ano: a recolher (+) ou credor (−)</td><td></td>${cs.map(c => `<td class="n cen ${cls(-sal(c))}">${MIL(sal(c))}</td><td></td>`).join('')}</tr>`);
+  L.push(`<tr class="memo"><td>Entradas sem crédito – remessas, retornos, transferências e entrada simbólica da importação (valor das notas)</td><td class="n">${MIL(base('SEM'))}</td>${cs.map(c => `<td class="n cen">0</td><td></td>`).join('')}</tr>`);
+  const c27 = '2027', sv = base('SV');
+  const h2 = h === 'H2';
+  const motivo = h2
+    ? `<li><b>Na venda, a CBS é cobrada por fora e não fica com a AMVOX.</b> Hoje o PIS/COFINS (${MIL(pc('ATUAL'))} mil) está dentro do preço e sai da receita como dedução. Em 2027, na hipótese de repasse, o preço da mercadoria cai na mesma proporção (7,7%) e a CBS/IBS (${MIL(cb(c27))} mil) vem destacada na nota: o cliente paga, a AMVOX recolhe. Por isso a receita líquida – o que sobra para a empresa – fica praticamente igual: ${MIL(RL('ATUAL'))} mil hoje × ${MIL(RL(c27))} mil em 2027.</li>`
+    : `<li><b>Na hipótese H1 a margem muda, e é de propósito:</b> o cliente paga o mesmo total, mas dentro dele o IPI cai e a CBS/IBS (${MIL(cb(c27))} mil) substitui o PIS/COFINS (${MIL(pc('ATUAL'))} mil). O que o cliente deixa de pagar em tributo vira receita da AMVOX: receita líquida de ${MIL(RL('ATUAL'))} mil hoje para ${MIL(RL(c27))} mil em 2027. Na H2 (repasse) a margem fica igual – troque a hipótese acima para ver.</li>`;
+  $('tabCred').innerHTML = `<h2>Por que a margem quase não muda com a troca do PIS/COFINS pela CBS <small>${esc(D.meta.hip_nome[h])} · R$ mil</small></h2>
+    <p>Margem de contribuição: <b>${MIL(MC('ATUAL'))} mil (${p(MC('ATUAL'), RL('ATUAL'))} da receita líquida) hoje</b> e <b>${MIL(MC(c27))} mil (${p(MC(c27), RL(c27))}) em 2027</b>. São três motivos:</p>
+    <ol class="exp">${motivo}
+    <li><b>Na compra, o crédito não mexe no custo.</b> Hoje a AMVOX tira do custo o crédito de PIS/COFINS; em 2027 tira o de CBS/IBS. Os créditos quase dobram (${MIL(tc('ATUAL'))} mil hoje × ${MIL(tc(c27))} mil em 2027) porque passam a valer para serviços e gastos gerais – mas nessas compras o fornecedor passa a cobrar a CBS por fora: a AMVOX paga a mais e recupera o mesmo valor. Premissa do modelo: o fornecedor repassa o tributo e mantém o valor líquido, então o custo não muda (CMV de ${MIL(-CMV('ATUAL'))} mil em todos os cenários). O crédito não aparece na DRE: vai para o ativo (tributo a recuperar) e abate o débito da venda.</li>
+    <li><b>As despesas de venda não carregam o tributo.</b> Fretes, comissões e bonificações vêm do realizado e ficam iguais – premissa: base de comissão e de frete sem a CBS/IBS.</li></ol>
+    <p>Onde a reforma aparece de fato: no <b>preço ao cliente</b> (aba ao lado), no <b>caixa</b> – em 2027 os créditos passam do débito e sobra saldo credor de ${MIL(-sal(c27))} mil no ano, que só vira dinheiro com o ressarcimento (LC 214 arts. 39–40) – e, a partir de 2029, no <b>fim do PROBAHIA</b>. Lucro bruto: ${MIL(LB('ATUAL'))} mil hoje × ${MIL(LB(c27))} mil em 2027.</p>
+    <h2 style="margin-top:18px">Quais créditos o cálculo considera – toma crédito de tudo? <small>${esc(D.meta.hip_nome[h])} · R$ mil e % do total de créditos</small></h2>
+    <p><b>Quase tudo.</b> A LC 214 (art. 47) dá crédito de CBS e IBS em toda aquisição com nota fiscal eletrônica cujo tributo foi pago (inclusive pelo split payment), exceto o que for de <b>uso ou consumo pessoal</b> (art. 57: joias, bebidas, fumo, armas, bens recreativos, esportivos e estéticos, e bens e serviços dados de graça a sócios, administradores, empregados e parentes). Compra de fornecedor do Simples também dá crédito, mas só do valor destacado na nota. É a grande diferença para hoje: o PIS/COFINS dá crédito só numa lista fechada (mercadoria, insumo e alguns gastos) – por isso serviços e gastos gerais quase não geram crédito hoje.</p>
+    <table><thead><tr><th>Linha</th><th class="n">Entradas hoje</th>${cs.map(c => `<th class="n cen">${esc(NCEN(c))}</th><th class="n">%</th>`).join('')}</tr></thead><tbody>${L.join('')}</tbody></table>
+    <p class="nota"><b>Como o motor calcula:</b> hoje = PIS/COFINS das notas de entrada com crédito na TES (F4_PISCRED); 2027 em diante = CBS + IBS de toda compra com duplicata e de toda importação com tributo, mais as devoluções de venda. <b>Ficam fora:</b> (1) entradas sem compra – remessa, retorno, transferência entre filiais e a entrada simbólica da importação: não têm débito, logo não têm crédito; (2) despesas que não passam pelo livro fiscal de entradas (folha, aluguel de pessoa física, tarifas e juros bancários, seguros): a folha não tem CBS; parte das demais dará crédito, mas não está nota a nota na base – ficam fora (conservador). <b>Riscos do número:</b> o crédito de serviços (${MIL(sv)} mil de entradas, hoje quase sem crédito) supõe fornecedor no regime regular – o cadastro não diz quem é do Simples (A2_SIMPNAC vazio), e do Simples o crédito é menor; e o modelo não reduz o custo dos serviços pelo PIS/COFINS cumulativo que sai do preço do fornecedor – um ganho possível que ficou fora.</p>`;
 }
 
 // ---------------------------------------------------------------- PREÇO
