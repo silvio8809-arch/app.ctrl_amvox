@@ -1910,18 +1910,33 @@ function classeFila({p, cnpj, av, ja, duz, c10}){
   const pedido = +p.valor_saldo, max = av && av.elegivel ? +av.bonificacao : null, maxTol = max === null ? null : max * (1 + (+P.BONIF_TOLERANCIA || 0));
   return !cnpj || !av ? 'SV' : !av.elegivel ? 'NE' : pedido <= maxTol + 0.01 ? 'OK' : 'AC';
 }
+/* 14/12/2026 (Silvio): os cards "Elegível — dentro do limite" e "Elegível — acima da tolerância" mostram TODO pedido com APROVAÇÃO
+   PENDENTE NA CONTROLADORIA, de qualquer promoção — é por eles que o Silvio sabe se a pendência está com ele. Além da campanha de 10%
+   (pré-avaliação), entram Dúzia de 13 e campanha ACA 610 ainda SEM aprovação no app, não reprovadas no TOTVS e dentro do prazo:
+   coberta pelo crédito ou na tolerância = dentro do limite · acima do crédito = acima da tolerância. Aprovado no app = sai daqui
+   (fica só no card da promoção). Os cards de cada promoção (Dúzia de 13, ACA 610) continuam com todos os pedidos dela. */
+function elegPend(x){
+  if(x.duz){ const rs = x.duz, cp = rs.filter(y => y.ventilador);
+    if(aprDuz(rs[0]) || rs[0].aprov_com === 'R' || String(rs[0].emissao || '') > duzFim()) return null;
+    const s = sitPedDuz(cp.length ? cp : rs); return ['DENTRO', 'TOLERANCIA'].includes(s) ? 'OK' : s === 'ACIMA' ? 'AC' : null; }
+  if(x.c10){ const c = x.c10;
+    if(aprC10(c) || c.aprov_com === 'R' || (P.C10K_BON_FIM && String(c.emissao || '') > P.C10K_BON_FIM)) return null;
+    return ['DENTRO', 'TOLERANCIA'].includes(c.situacao) ? 'OK' : c.situacao === 'ACIMA' ? 'AC' : null; }
+  const k = classeFila(x); return k === 'OK' || k === 'AC' ? k : null;
+}
+const noCardFila = (x, k) => !k || (k === 'OK' || k === 'AC' ? elegPend(x) === k : classeFila(x) === k);
 function desenhaFila(){
   const FL = FILA.filter(x => passaFiltro({peds:[x.p.pedido, ...obsVpc(x.p.obs).refs, ...(x.fat || []).map(f => f.pedido)],
     nfs:(x.notas || []).map(n => n.doc), nome:x.c.nome, cod:x.p.cliente, cnpj:x.cnpj, data:x.p.emissao}, 'b'));
   const grupos = [['', 'Aguardando aprovação'], ['OK', 'Elegível — dentro do limite'], ['AC', 'Elegível — acima da tolerância'], ['NE', 'Não elegível'], ['SV', 'Sem venda na campanha'], ['JA', 'Já concedida no app'], ['VPC', 'VPC em produtos (aprovado)'], ['DZ', 'Dúzia de 13'], ['C10', 'Campanha ACA 610']];
   const tot = FL.reduce((a, x) => a + +x.p.valor_saldo, 0) || 1;
-  $('cardsFila').innerHTML = grupos.map(([k, t]) => { const l = FL.filter(x => !k || classeFila(x) === k), v = l.reduce((a, x) => a + +x.p.valor_saldo, 0);
+  $('cardsFila').innerHTML = grupos.map(([k, t]) => { const l = FL.filter(x => noCardFila(x, k)), v = l.reduce((a, x) => a + +x.p.valor_saldo, 0);
     return `<div class="kpi ${CARD_FILA === k ? 'sel' : ''}" data-k="${k}"><div class="t">${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmoeda(v)} · ${fmt(v / tot * 100, 1)}%</div></div>`; }).join('');
   $('cardsFila').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_FILA = CARD_FILA === e.dataset.k ? '' : e.dataset.k; desenhaFila(); });
   /* natureza automática por pedido (28/10/2026) — cards próprios, também filtro */
   const natF = x => x._nat || (x._nat = naturezaBon({vpc:vpcDoPedido(x.p.filial, x.p.pedido), camp:x.ja ? x.ja.bx.id : null, av:x.av, obs:x.p.obs, duz:x.duz, c10:x.c10}));
   FL.forEach(x => { x._nat = null; natF(x); });
-  const base = FL.filter(x => !CARD_FILA || classeFila(x) === CARD_FILA), totN = base.reduce((a, x) => a + +x.p.valor_saldo, 0) || 1;
+  const base = FL.filter(x => noCardFila(x, CARD_FILA)), totN = base.reduce((a, x) => a + +x.p.valor_saldo, 0) || 1;
   $('cardsNatF').innerHTML = Object.entries(NATS).map(([k, [t]]) => { const l = base.filter(x => natF(x).k === k), d = l.filter(x => natF(x).def).length, v = l.reduce((a, x) => a + +x.p.valor_saldo, 0);
     return `<div class="kpi ${CARD_NATF === k ? 'sel' : ''}" data-k="${k}" title="Natureza automática: definitiva = decisão de usuário no app; sugerida = observação do pedido / pré-avaliação"><div class="t">Natureza: ${esc(t)}</div><div class="v">${l.length}</div><div class="nota">${fmoeda(v)} · ${fmt(v / totN * 100, 1)}%${l.length && k !== 'SEM' ? ` · ${d} definitiva(s), ${l.length - d} sugerida(s)` : ''}</div></div>`; }).join('');
   $('cardsNatF').querySelectorAll('.kpi[data-k]').forEach(e => e.onclick = () => { CARD_NATF = CARD_NATF === e.dataset.k ? '' : e.dataset.k; desenhaFila(); });
