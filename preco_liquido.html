@@ -1,0 +1,471 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html{visibility:hidden}</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="preco_liquido_motor.js"></script>
+<title>Preço Líquido</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap">
+<style>
+  /* Simulador de PREÇO LÍQUIDO — E1 (aprovada pelo Silvio em 18/12/2026; proposta V2 em
+     analises-claude/reforma_tributaria/preco_liquido_2026-12/). Telas: ① Tradutor ② Comparativo 2026 × ano ③ Contraproposta
+     ④ Verbas ⑤ Cascata e MC ⑥ Conhecimento. NENHUM dado embutido: tudo vem de app_bloco (pagina 'preco_liquido') depois do
+     login — gravado no Mac por ~/Documents/AMVOX_RT/scripts/app_dados_pl.py. Motor = preco_liquido_motor.js (só fórmulas;
+     provado em 30 notas reais contra o App Reforma: prova_pl.py). E1 = só Controladoria (papel ADM).
+     Margem: mesma regra de visão do app de Tabelas (ADM e GERENTE veem; REPRESENTANTE não). Margem nunca sai em arquivo.
+     Tráfego: 1 leitura ao abrir (~12 KB comprimidos); sem recarga por relógio. */
+  :root{
+    --ink:#17181A; --muted:#6B7076; --line:#E6E5E2; --ground:#F7F6F4; --panel:#FFFFFF;
+    --topo:#121214; --accent:#D71920; --accent-soft:#FBEAEB;
+    --sans:'Archivo',-apple-system,'Segoe UI',Roboto,sans-serif;
+    --body:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
+    --warn:#B7791F; --warn-bg:#FEF3C7; --ok:#067647; --ok-bg:#DCFAE6; --neg:#B42318; --neg-bg:#FEE4E2;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--ground);color:var(--ink);font:14px/1.5 var(--body);margin:0}
+  header{background:var(--topo);color:#fff;padding:14px 20px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .marca{font:800 20px var(--sans);letter-spacing:.06em} .marca b{color:var(--accent)}
+  header h1{font:600 15px var(--sans);margin:0;letter-spacing:.02em;color:#E8E8E6}
+  header .data{margin-left:auto;font:500 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#9A9A97;text-align:right}
+  nav{background:var(--topo);display:flex;gap:2px;padding:0 20px;border-bottom:3px solid var(--accent);overflow-x:auto}
+  nav button{background:none;border:0;color:#B9B9B6;font:600 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-3px;white-space:nowrap}
+  nav button:hover{color:#fff} nav button.on{color:#fff;border-color:var(--accent)}
+  button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .fglobal{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.05);
+    padding:10px 20px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  main{padding:18px 20px 70px;max-width:1280px;margin:0 auto}
+  .tela{display:none}.tela.on{display:block}
+  .rot{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);font:600 11px var(--sans);letter-spacing:.05em;text-transform:uppercase;padding:6px 11px;border-radius:99px;cursor:pointer}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 15px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+  .kpi:hover{border-color:var(--ink)} .kpi.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .kpi .t{font:600 10.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .kpi .v{font:700 24px var(--sans);margin-top:4px;font-variant-numeric:tabular-nums}
+  .kpi .s{font-size:12px;color:var(--muted);line-height:1.45}
+  .painel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:14px;min-width:0}
+  .grade2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px}
+  .grade2 .painel{margin-top:0}
+  .painel h2{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .painel h2 small{font:500 12px var(--body);letter-spacing:0;text-transform:none;color:var(--muted)}
+  .rolar{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th.n,td.n{text-align:right} td{padding:6px 8px;border-bottom:1px solid #F1F0ED;vertical-align:top}
+  td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.tot td{font-weight:700;border-top:1px solid var(--line);background:#FAF9F7}
+  tr.sub td{font-weight:700}
+  tr.memo td{color:var(--muted);font-style:italic}
+  td.ac{background:var(--warn-bg)} td.hj{font-weight:700} tr.passou td{color:var(--muted)}
+  tr.clic{cursor:pointer} tr.clic:hover td{background:#FAF9F7}
+  th.cen{border-left:1px solid var(--line)} td.cen{border-left:1px solid #F1F0ED}
+  .pct{color:var(--muted);font-size:12px}
+  .pos{color:var(--ok)} .neg{color:var(--neg)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:99px;font:700 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)} .tag.ac{background:var(--warn-bg);color:var(--warn)} .tag.er{background:var(--neg-bg);color:var(--neg)}
+  .tag.cz{background:#EEF1F6;color:#5B6478}
+  .nota{font-size:12.5px;color:var(--muted);margin:8px 2px 0}
+  .caixa-exp{background:var(--ground);border-radius:10px;padding:10px 14px;margin:10px 0;line-height:1.5;font-size:13.5px} .caixa-exp.atencao{border-left:4px solid #c00000}
+  ol.exp{margin:6px 0 8px 18px;padding:0} ol.exp li{margin:5px 0;line-height:1.45} #tabCred p{line-height:1.5;margin:6px 2px}
+  .aviso{background:var(--warn-bg);border:1px solid #F5D98B;color:#6B4E00;border-radius:10px;padding:10px 14px;font-size:13px;margin-top:14px}
+  .achados{margin:0;padding-left:20px} .achados li{margin:6px 0}
+  .vazio{color:var(--muted);padding:14px 4px}
+  .status{font:500 13px var(--sans);color:var(--muted);margin:30px 2px;text-align:center}
+  input[type=search]{flex:1 1 260px;max-width:380px;padding:8px 11px;border:1px solid var(--line);border-radius:6px;font:13px var(--body)}
+  select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font:13px var(--body);background:var(--panel);color:var(--ink)}
+  .barra{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:4px}
+  .fonte{font-size:12px;color:var(--muted);max-width:520px}
+  a{color:var(--accent)}
+  .fixos{position:fixed;right:14px;bottom:14px;z-index:99}
+  .fixos button{cursor:pointer;border:1px solid #444;background:#141414;color:#eee;font:600 12px -apple-system,sans-serif;padding:7px 14px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-left:8px}
+  @media (max-width:640px){ main{padding:14px 12px 70px} .grade2{grid-template-columns:1fr} .kpi .v{font-size:20px} }
+tr.grp td{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;padding-top:14px;border-bottom:none}
+tr.pctl td{font-style:italic;color:#555}
+
+  .fglobal label{display:flex;flex-direction:column;gap:3px}
+  .fglobal input[type=text],.fglobal input[type=number]{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font:13px var(--body);width:120px}
+  .fglobal #fSku{width:330px}
+  .kpi{cursor:default} .kpi.dest{background:var(--ink);border-color:var(--ink);color:#fff} .kpi.dest .t,.kpi.dest .s{color:#C9C9C5}
+  .alertas{display:flex;flex-direction:column;gap:8px;margin-top:14px} .alertas .aviso{margin-top:0}
+  .aviso.er{background:var(--neg-bg);border-color:#F5B5AE;color:var(--neg)}
+  .aviso.ok{background:var(--ok-bg);border-color:#A6E9C1;color:var(--ok)}
+  .rodape{background:var(--ground);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:13px;line-height:1.55}
+  .rodape li{margin:4px 0}
+  .inline{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+  .inline label{display:flex;flex-direction:column;gap:3px;font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .inline input,.inline select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font:13px var(--body);width:130px}
+  input[type=range]{width:260px;accent-color:var(--accent)}
+  .md h1{font:800 20px var(--sans);margin:4px 0 10px} .md h2{font:700 14px var(--sans);letter-spacing:.04em;text-transform:uppercase;margin:22px 0 8px;color:var(--accent)}
+  .md blockquote{margin:8px 0;padding:8px 12px;background:var(--ground);border-left:4px solid var(--accent);color:var(--muted)}
+  .md p,.md li{line-height:1.55} .md table{margin:6px 0 10px} .md code{background:#F1F0ED;padding:0 4px;border-radius:4px;font-size:12px}
+  .so-mc{} body.sem-mc .so-mc{display:none!important}
+</style></head><body>
+<header>
+  <span class="marca">AMV<b>O</b>X</span><h1>Simulador de Preço Líquido — reforma tributária</h1>
+  <span class="data" id="baseInfo"></span>
+</header>
+<nav id="abas">
+  <button data-t="trad" class="on">① Tradutor</button>
+  <button data-t="comp">② Comparativo 2026 × ano</button>
+  <button data-t="contra">③ Contraproposta</button>
+  <button data-t="verbas">④ Verbas</button>
+  <button data-t="mc" class="so-mc">⑤ Cascata e MC</button>
+  <button data-t="conhec">⑥ Conhecimento</button>
+</nav>
+<div class="fglobal" id="filtros" hidden>
+  <label class="rot">Produto<input type="text" id="fSku" list="lSku" placeholder="Código ou parte do nome" autocomplete="off"></label>
+  <datalist id="lSku"></datalist>
+  <label class="rot">Preço 2026 (R$/un, sem IPI)<input type="number" id="fPreco" step="0.01" min="0"></label>
+  <label class="rot">Desconto %<input type="number" id="fDesc" step="0.1" min="0" max="90" value="0"></label>
+  <label class="rot">Perfil do cliente<select id="fPerfil"></select></label>
+  <label class="rot">UF de destino<select id="fUf"></select></label>
+  <label class="rot">Ano<select id="fAno"></select></label>
+</div>
+<main>
+  <div class="status" id="status">Carregando o simulador…</div>
+
+  <section class="tela on" id="t-trad" hidden>
+    <div class="cards" id="cardsTrad"></div>
+    <div class="alertas" id="alertasTrad"></div>
+    <div class="grade2">
+      <div class="painel"><h2>Se o comprador "tirar 9,25%"</h2><div id="errado"></div></div>
+      <div class="painel"><h2>Tributos do ano <small id="anoTrib"></small></h2><div id="tribAno"></div></div>
+    </div>
+  </section>
+
+  <section class="tela" id="t-comp">
+    <div class="painel rolar" id="tabComp"></div>
+    <div class="painel"><h2>Por que muda</h2><div class="rodape" id="rodComp"></div></div>
+  </section>
+
+  <section class="tela" id="t-contra">
+    <div class="painel">
+      <h2>O cliente pede um preço <small>quanto isso vale em 2026 e quanto fica com a AMVOX</small></h2>
+      <div class="inline">
+        <label>Pedido (R$/un)<input type="number" id="cPedido" step="0.01" min="0"></label>
+        <label>Na definição<select id="cDef"><option value="a">(a) preço líquido</option><option value="b">(b) sem nenhum tributo</option><option value="c">(c) líquido-líquido</option></select></label>
+      </div>
+      <p class="nota">Ano, perfil e UF vêm do filtro do topo. Na definição (c), as verbas são as da tela ④ Verbas.</p>
+    </div>
+    <div class="cards" id="cardsContra"></div>
+    <div class="painel rolar" id="tabContra"></div>
+  </section>
+
+  <section class="tela" id="t-verbas">
+    <div class="painel">
+      <h2>Verbas do acordo <small>em % da mercadoria (preço líquido)</small></h2>
+      <div class="inline">
+        <label>VPC %<input type="number" id="vVpc" step="0.1" min="0" value="10"></label>
+        <label>VPC adicional %<input type="number" id="vVad" step="0.1" min="0" value="0"></label>
+        <label>Rebate %<input type="number" id="vReb" step="0.1" min="0" value="0"></label>
+        <label>Bonificação em produto %<input type="number" id="vBon" step="0.1" min="0" value="3"></label>
+      </div>
+    </div>
+    <div class="painel rolar" id="tabVerbas"></div>
+    <div class="painel rolar" id="tabBonif"></div>
+  </section>
+
+  <section class="tela so-mc" id="t-mc">
+    <div class="painel">
+      <h2>Margem de contribuição <small>só na tela — nunca sai em arquivo</small></h2>
+      <div class="inline">
+        <label>Frete % da mercadoria<input type="number" id="mFrete" step="0.1" min="0"></label>
+        <label>Comissão + devolução %<input type="number" id="mCom" step="0.1" min="0" value="6"></label>
+        <label>MC alvo <span id="mAlvoTxt"></span><input type="range" id="mAlvo" min="0" max="50" step="1" value="30"></label>
+      </div>
+      <p class="nota">VPC, VPC adicional e rebate vêm da tela ④ Verbas. Frete começa no % da UF (tabela de fretes do app de Preços).</p>
+    </div>
+    <div class="cards" id="cardsMc"></div>
+    <div class="painel rolar" id="tabMc"></div>
+  </section>
+
+  <section class="tela" id="t-conhec">
+    <div class="painel md" id="conhec"></div>
+  </section>
+</main>
+<div class="fixos"><button onclick="location.href='index.html'">⇄ Mudar de módulo</button><button onclick="sair()">Sair ↻</button></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const R = (v, d = 2) => { if (v == null || !isFinite(v)) return '–'; if (Math.abs(v) < 0.5 * Math.pow(10, -d)) v = 0;
+  return (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d}); };
+const RS = v => v == null || !isFinite(v) ? '–' : 'R$ ' + R(v);
+const SG = v => { if (v == null || !isFinite(v)) return '–'; if (Math.abs(v) < 0.005) return '0,00'; return (v > 0 ? '+' : '−') + R(Math.abs(v)); };
+const PC = (v, d = 1) => v == null || !isFinite(v) ? '–' : (v * 100).toLocaleString('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d}) + '%';
+const PCS = (v, d = 1) => { if (v == null || !isFinite(v)) return '–'; if (Math.abs(v) < 0.00005) return '0,0%'; return (v > 0 ? '+' : '−') + PC(Math.abs(v), d); };
+const num = id => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : 0; };
+let D = null, SKU = null, IDX = {};
+const MI = v => 'R$ ' + R(v / 1e6) + ' mi';
+const volVerba = (k, t) => D.verbas12m ? `Volume de 12 meses (${esc(D.verbas12m.periodo)}): ${t} ${MI(D.verbas12m[k])} (${PC(D.verbas12m[k] / D.verbas12m.venda_bruta)} da venda bruta)` : '';
+const VE_MC = () => window.PAPEL === 'ADM' || window.PAPEL === 'GERENTE';     // mesma regra do app de Tabelas (MARG_ADM)
+
+// ------------------------------------------------------------------ acesso + carga (padrão do App Reforma)
+async function inicia(){
+  const { data: { session } } = await SB.auth.getSession();
+  if (!session) { location.replace('index.html'); return; }
+  let apps = [];
+  try { const { data } = await SB.from('profiles').select('papel,apps').eq('id', session.user.id).single();
+        apps = (data && data.apps) || []; window.PAPEL = (data && data.papel) || 'CONSULTA'; } catch (e) {}
+  // E1 (18/12/2026): só a Controladoria. E2 libera Gerentes e Representantes (sem custo) — decisão do Silvio depois da prova.
+  if (!apps.includes('precos') || window.PAPEL !== 'ADM') { semAcessoApp('o Simulador de Preço Líquido (em construção — por enquanto só a Controladoria)'); return; }
+  window.USUARIO_EMAIL = session.user.email;
+  window.USUARIO_NOME = (session.user.user_metadata && session.user.user_metadata.nome) || '';
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
+  document.documentElement.style.visibility = 'visible';
+  document.dispatchEvent(new CustomEvent('papel-pronto'));
+  try {
+    if (window.PL_FONTE_LOCAL) D = await (await fetch(window.PL_FONTE_LOCAL, { cache:'no-store' })).json();   // só na prévia local
+    else {
+      const { data, error } = await SB.from('app_bloco').select('texto').eq('pagina', 'preco_liquido').eq('nome', 'dados').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('base vazia ou sem permissão');
+      D = JSON.parse(data.texto);
+    }
+    if (!D.meta || !D.skus) throw new Error('bloco incompleto');
+  } catch (e) {
+    $('status').innerHTML = '<span style="color:var(--accent)">Não foi possível carregar o simulador (' + esc(e.message || e) + '). Saia e entre de novo; se continuar, avise a Controladoria.</span>';
+    return;
+  }
+  $('status').remove();
+  document.body.classList.toggle('sem-mc', !VE_MC());
+  document.querySelectorAll('.tela').forEach(s => s.hidden = false);
+  $('filtros').hidden = false;
+  $('baseInfo').innerHTML = 'Base: vendas ' + esc(per(D.meta.periodo)) + ' · App Reforma + app de Preços<br>Gerado em ' + esc(D.meta.gerado_em);
+  montaControles();
+  desenha();
+}
+const per = p => { const m = String(p || '').match(/(\d{4})(\d{2})\D+(\d{4})(\d{2})/); const N = ['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  return m ? `${N[+m[2]]}/${m[1].slice(2)} a ${N[+m[4]]}/${m[3].slice(2)}` : p; };
+
+function montaControles(){
+  D.skus.forEach(s => IDX[s.c] = s);
+  $('lSku').innerHTML = D.skus.map(s => `<option value="${esc(s.c + ' — ' + s.d)}">`).join('');
+  const vend = s => (s.fo ? s.fo[3] : 0) + (s.ba ? s.ba[3] : 0);
+  const ini = [...D.skus].filter(s => s.cu != null).sort((a, b) => vend(b) - vend(a))[0] || D.skus[0];
+  $('fPerfil').innerHTML = Object.entries(PLM.PERFIS).map(([k, p]) => `<option value="${k}">${esc(p.nome)}</option>`).join('');
+  $('fUf').innerHTML = D.frete.map(([uf]) => `<option${uf === 'SP' ? ' selected' : ''}>${uf}</option>`).join('');
+  $('fAno').innerHTML = Object.keys(D.anos).filter(a => a !== '2026').map(a => `<option${a === '2027' ? ' selected' : ''}>${a}</option>`).join('');
+  escolhe(ini);
+  $('fSku').onchange = () => { const cod = String($('fSku').value).split(' — ')[0].trim().toUpperCase();
+    const s = IDX[cod] || D.skus.find(x => (x.c + ' ' + x.d).toUpperCase().includes(String($('fSku').value).toUpperCase()));
+    if (s) escolhe(s); else $('fSku').value = SKU.c + ' — ' + SKU.d; };
+  $('fPerfil').onchange = () => { if ($('fPerfil').value === 'BA') $('fUf').value = 'BA'; else if ($('fUf').value === 'BA') $('fUf').value = 'SP'; ajustaFrete(); desenha(); };
+  $('fUf').onchange = () => { if ($('fUf').value === 'BA' && $('fPerfil').value === 'REG') $('fPerfil').value = 'BA';
+                             if ($('fUf').value !== 'BA' && $('fPerfil').value === 'BA') $('fPerfil').value = 'REG'; ajustaFrete(); desenha(); };
+  ['fPreco', 'fDesc', 'fAno', 'cPedido', 'cDef', 'vVpc', 'vVad', 'vReb', 'vBon', 'mFrete', 'mCom', 'mAlvo'].forEach(id => $(id).addEventListener('input', desenha));
+  $('abas').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#abas button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.tela').forEach(s => s.classList.toggle('on', s.id === 't-' + b.dataset.t)); scrollTo(0, 0); };
+  $('conhec').innerHTML = md(D.conhecimento || 'Sem conteúdo.');
+  ajustaFrete();
+}
+function escolhe(s){
+  SKU = s; $('fSku').value = s.c + ' — ' + s.d; $('fPreco').value = s.p.toFixed(2); $('cPedido').value = ''; desenha();
+}
+function ajustaFrete(){ const f = D.frete.find(x => x[0] === $('fUf').value); $('mFrete').value = f ? (f[1] * 100).toFixed(2) : 0; }
+
+// ------------------------------------------------------------------ estado da simulação
+function estado(){
+  const o = { perfil: $('fPerfil').value, uf: $('fUf').value, ano: +$('fAno').value };
+  o.merc26 = num('fPreco') * (1 - num('fDesc') / 100);
+  o.verbas = { vpc: num('vVpc') / 100, vad: num('vVad') / 100, reb: num('vReb') / 100, bon: num('vBon') / 100 };
+  o.vTot = o.verbas.vpc + o.verbas.vad + o.verbas.reb;
+  return o;
+}
+function desenha(){
+  if (!D || !SKU) return;
+  const o = estado(), s = PLM.simula(D, SKU, o);
+  desenhaTrad(o, s); desenhaComp(o, s); desenhaContra(o, s); desenhaVerbas(o, s); if (VE_MC()) desenhaMc(o, s);
+}
+const kpi = (t, v, sub, dest) => `<div class="kpi${dest ? ' dest' : ''}"><div class="t">${t}</div><div class="v">${v}</div><div class="s">${sub || ''}</div></div>`;
+
+// ------------------------------------------------------------------ ① Tradutor
+function alertas(o, s){
+  const a = [];
+  if (s.iA.verificarEx) a.push(['', `<b>IPI ${o.ano}: verificar Ex.</b> ${esc(s.iA.obs)}`]);
+  if (s.iA.demais && o.ano > 2026) a.push(['', `NCM ${esc(fmtNcm(SKU.ncm) || 'desconhecido')} fora da tabela do IPI 2027 → zero pela regra geral (ADCT 126 III). Conferir quando sair a lista definitiva.`]);
+  const par = parFamilia(o.ano);
+  if (par.length) a.push(['er', `<b>Família com dupla carga de IPI em ${o.ano}:</b> ` + par.map(p => `${esc(p.c)} ${esc(p.d)} (NCM ${fmtNcm(p.ncm)}, IPI ${PC(p.a, 2)})`).join(' · ') + ' — mesmo produto, IPI diferente só pelo NCM. O Fiscal confirma a classificação.']);
+  if (s.z.padrao) a.push(['', `Sem venda deste SKU ${o.perfil === 'BA' ? 'dentro da BA' : 'para fora da BA'} nos 12 meses: ICMS e carga pelo padrão do tipo (${esc(SKU.t || '?')}).`]);
+  if (SKU.s078) a.push(['', 'Item SEM preço na 078 vigente (valor pela última tabela conhecida) — confirmar com a Controladoria.']);
+  if (s.z.st) a.push(['', `Este SKU tem ICMS-ST para ${o.uf}: ${PC(s.z.st, 2)} da mercadoria (média das notas de 12 meses).`]);
+  if (o.perfil === 'SN') a.push(['', 'Simples Nacional não credita ICMS, PIS/COFINS nem CBS/IBS: o custo do cliente é o total da nota.']);
+  if (o.perfil === 'BA') a.push(['ok', 'Cliente na BA: não credita o ICMS da entrada (Decreto 4.316/95, art. 3º) — lança como crédito o ICMS destacado na própria revenda. Credita a CBS/IBS normalmente.']);
+  return a.map(([c, t]) => `<div class="aviso ${c}">${t}</div>`).join('');
+}
+const fmtNcm = n => n ? String(n).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3') : '';
+function parFamilia(ano){
+  if (ano <= 2026) return [];
+  const base = d => String(d).toUpperCase().replace(/\bSFM\b/g, '').replace(/\s+/g, ' ').trim();
+  const b = base(SKU.d), aqui = PLM.ipiAno(D, SKU, ano).a;
+  return D.skus.filter(x => x.c !== SKU.c && base(x.d) === b).map(x => ({ ...x, a: PLM.ipiAno(D, x, ano).a })).filter(x => Math.abs(x.a - aqui) > 1e-9);
+}
+function desenhaTrad(o, s){
+  const n = s.nA, n6 = s.n26, vt = o.vTot;
+  $('cardsTrad').innerHTML =
+    kpi(`Preço líquido ${o.ano} (a)`, RS(n.merc), `mesma venda de ${RS(n6.merc)} em 2026 · ${PCS(n.merc / n6.merc - 1)}`, true) +
+    kpi('Total da nota', RS(n.nf), `2026: ${RS(n6.nf)} · ${PCS(n.nf / n6.nf - 1)}`) +
+    kpi('Custo do cliente', RS(n.cli), `depois dos créditos · 2026: ${RS(n6.cli)} (${PCS(n.cli / n6.cli - 1)})`) +
+    kpi('Fica com a AMVOX', RS(n.amvox), `depois dos tributos · 2026: ${RS(n6.amvox)}`) +
+    kpi('Sem nenhum tributo (b)', RS(n.semTrib), 'mercadoria − ICMS' + (o.ano <= 2026 ? ' − PIS/COFINS' : '')) +
+    kpi('Líquido-líquido (c)', RS(n.merc * (1 - vt)), `(a) − verbas de ${PC(vt)} (tela ④)`);
+  $('alertasTrad').innerHTML = alertas(o, s);
+  const perde = s.errado - n.merc;
+  $('errado').innerHTML = `<p>Preço 2026 de ${RS(n6.merc)} × (1 − 9,25%) = <b>${RS(s.errado)}</b>. O certo para ${o.ano} é <b>${RS(n.merc)}</b>.</p>` +
+    (o.ano >= 2027 ? `<p>${perde < 0 ? `A AMVOX perderia <b>${RS(-perde)}</b> por unidade (${PC(-perde / n.merc)}).` : 'Neste caso não há perda.'} O PIS/COFINS da AMVOX já é calculado sem o ICMS: o que sai do preço é ${PC(1 - s.k, 2)}, não 9,25%.</p>` : '');
+  $('anoTrib').textContent = o.ano;
+  const T = s.T;
+  $('tribAno').innerHTML = `<table><tbody>
+    <tr><td>CBS</td><td class="n">${PC(T.cbs, 2)}</td></tr><tr><td>IBS</td><td class="n">${PC(T.ibs, 2)}</td></tr>
+    <tr><td>ICMS (fator da transição)</td><td class="n">${PC(s.z.al / 100, 1)} × ${R(T.f, 1)}</td></tr>
+    <tr><td>Carga efetiva de ICMS da AMVOX (PROBAHIA)</td><td class="n">${PC(s.z.ref, 2)}</td></tr>
+    <tr><td>PIS/COFINS</td><td class="n">${T.pc ? PC(T.pc, 2) : 'extinto'}</td></tr>
+    <tr><td>IPI do NCM ${fmtNcm(SKU.ncm)}</td><td class="n">${PC(s.iA.a, 2)} <span class="tag ${s.iA.st === 'CONFERIDO' ? 'ok' : 'ac'}">${esc(String(s.iA.st || '').replace('_', ' '))}</span></td></tr>
+    <tr><td>Fator k (mercadoria ${o.ano} ÷ 2026)</td><td class="n">${R(s.k, 4)}</td></tr></tbody></table>
+    <p class="nota">Alíquotas: parâmetros do App Reforma (RSF 61/2026; LC 214). IPI: estudo de 03/12/2026 (lista preliminar da RFB).</p>`;
+}
+
+// ------------------------------------------------------------------ ② Comparativo com Δ por linha e rodapé
+function linhasComp(s){
+  const L = [['Mercadoria = preço líquido (a)', 'merc', 1], ['dos quais ICMS por dentro', 'icms', 0], ['dos quais PIS/COFINS por dentro', 'pc', 0],
+             ['+ CBS por fora', 'cbs', 1], ['+ IBS por fora', 'ibs', 1], ['+ IPI', 'ipi', 1]];
+  if (s.n26.st || s.nA.st) L.push(['+ ICMS-ST', 'st', 1]);
+  return L;
+}
+function desenhaComp(o, s){
+  const a = s.n26, b = s.nA, lin = (t, x, y, cl) => `<tr class="${cl || ''}"><td>${t}</td><td class="n">${R(x)}</td><td class="n">${R(y)}</td><td class="n">${SG(y - x)}</td><td class="n">${x ? PCS(y / x - 1) : (y ? 'novo' : '–')}</td></tr>`;
+  $('tabComp').innerHTML = `<h2>${esc(SKU.c)} ${esc(SKU.d)} <small>${esc(PLM.PERFIS[o.perfil].nome)} · ${o.perfil === 'BA' ? 'BA' : 'UF ' + o.uf} · por unidade</small></h2>
+    <table><thead><tr><th>Linha</th><th class="n">2026</th><th class="n">${o.ano}</th><th class="n">Δ R$</th><th class="n">Δ %</th></tr></thead><tbody>` +
+    linhasComp(s).map(([t, k, sub]) => lin(sub ? t : '&nbsp;&nbsp;' + t, a[k], b[k], sub ? '' : 'memo')).join('') +
+    lin('Total da nota', a.nf, b.nf, 'tot') + lin('Fica com a AMVOX (mercadoria − ICMS efetivo − PIS/COFINS)', a.amvox, b.amvox) +
+    lin('Custo do cliente depois dos créditos', a.cli, b.cli) + '</tbody></table>';
+  $('rodComp').innerHTML = '<ul>' + porqueMuda(o, s).map(x => `<li>${x}</li>`).join('') + '</ul>';
+}
+function porqueMuda(o, s){
+  const a = s.n26, b = s.nA, T = s.T, out = [], f = T.f;
+  const dM = b.merc - a.merc;
+  out.push(`<b>Mercadoria ${SG(dM)}</b>: ` + (o.ano >= 2027 ? `sai o PIS/COFINS que vinha embutido (${PC(a.pc / a.merc, 2)} da mercadoria = 9,25% sobre a mercadoria sem ICMS)` : '') +
+    (s.z.ref > 0 && f < 1 ? `; a carga de ICMS que a AMVOX recolhe (${PC(s.z.ref, 2)}) também cai com o fator ${R(f, 1)}` : '') +
+    `. É a queda que mantém igual o que fica com a AMVOX (fator k = ${R(s.k, 4)}).`);
+  out.push(`<b>ICMS ${SG(b.icms - a.icms)}</b>: ` + (f === 0 ? `extinto em ${o.ano} (substituído pelo IBS); com ele acaba o PROBAHIA.` :
+    `${PC(s.z.r, 1)} da mercadoria` + (f < 1 ? ` × fator ${R(f, 1)} da transição do ICMS para o IBS` : ', mesma alíquota sobre a mercadoria menor') +
+    (s.z.ref === 0 ? '; fica com a AMVOX pelo PROBAHIA (efeito zero no resultado).' : `; a AMVOX recolhe ${PC(s.z.ref, 2)} da base (revenda).`)));
+  if (a.pc || b.pc) out.push(`<b>PIS/COFINS ${SG(b.pc - a.pc)}</b>: ${o.ano >= 2027 ? 'extintos a partir de 2027 (substituídos pela CBS).' : ''}`);
+  out.push(`<b>CBS/IBS ${SG(b.cbs + b.ibs - a.cbs - a.ibs)}</b>: tributo novo por fora, ${PC(T.cbs, 2)} + ${PC(T.ibs, 2)} sobre a mercadoria sem ICMS (${R(b.base)})` +
+    (PLM.PERFIS[o.perfil].credCBS ? '; o cliente credita.' : '; o Simples Nacional não credita.') +
+    (a.pc ? ` Fica maior que o PIS/COFINS que saiu (${R(a.pc)}) porque a alíquota é maior.` : ''));
+  const ai = s.i26.a, bi = s.iA.a;
+  out.push(`<b>IPI ${SG(b.ipi - a.ipi)}</b>: ` + (!s.temIPI ? 'não há IPI nesta venda.' : Math.abs(ai - bi) < 1e-6 ? `mesma alíquota (${PC(bi, 2)}) sobre a mercadoria menor.` :
+    bi === 0 ? `o NCM ${fmtNcm(SKU.ncm)} vai a zero em ${o.ano} (ADCT 126 III; LC 214 art. 454) — antes ${PC(ai, 2)}.` : `a alíquota muda de ${PC(ai, 2)} para ${PC(bi, 2)} (NCM ${fmtNcm(SKU.ncm)}).`));
+  if (a.st || b.st) out.push(`<b>ICMS-ST ${SG(b.st - a.st)}</b>: mesma proporção sobre a mercadoria menor` + (f < 1 ? ` × fator ${R(f, 1)}` : '') + '.');
+  out.push(`<b>Total da nota ${SG(b.nf - a.nf)}</b> = mercadoria ${SG(dM)} + CBS/IBS ${SG(b.cbs + b.ibs - a.cbs - a.ibs)} + IPI ${SG(b.ipi - a.ipi)}` + (a.st || b.st ? ` + ST ${SG(b.st - a.st)}` : '') + '.');
+  const P = PLM.PERFIS[o.perfil];
+  const cred = [P.credICMS ? 'o ICMS' : '', 'o PIS/COFINS em 2026', o.ano >= 2027 ? `a CBS/IBS em ${o.ano}` : ''].filter(Boolean);
+  const fica = ['o IPI', a.st || b.st ? 'a ST' : '', P.credICMS || !(a.icms || b.icms) ? '' : (b.icms ? 'o ICMS' : 'o ICMS de 2026') + ' (na BA, art. 3º do Decreto 4.316/95)'].filter(Boolean);
+  const lista = v => v.length > 1 ? v.slice(0, -1).join(', ') + ' e ' + v[v.length - 1] : v[0];
+  out.push(`<b>Custo do cliente ${SG(b.cli - a.cli)}</b>: ` + (o.perfil === 'SN' ? 'paga a nota inteira (sem créditos), então acompanha o total da nota.' :
+    `credita ${lista(cred)}; ${lista(fica)} ${fica.length > 1 ? 'ficam' : 'fica'} no custo.`));
+  out.push(`<b>Fica com a AMVOX ${SG(b.amvox - a.amvox)}</b>: regra H2 do App Reforma — o preço se ajusta para a AMVOX manter o mesmo valor depois dos tributos.`);
+  return out;
+}
+
+// ------------------------------------------------------------------ ③ Contraproposta
+function desenhaContra(o, s){
+  const ped = num('cPedido');
+  if (!(ped > 0)) { $('cPedido').placeholder = R(s.nA.merc); }
+  const pedido = ped > 0 ? ped : s.nA.merc, def = $('cDef').value;
+  const r = PLM.deMercAno(D, SKU, o, pedido, def, o.vTot);
+  const nA = PLM.nota(r.mercA, s.z, s.T, s.iA.a, s.temIPI), n26 = PLM.nota(r.merc26, s.z, s.T26, s.i26.a, s.temIPI);
+  nA.cli = PLM.custoCliente(nA, o.perfil);
+  const descImpl = o.merc26 ? 1 - r.merc26 / o.merc26 : 0, perde = nA.amvox - s.nA.amvox;
+  $('cardsContra').innerHTML =
+    kpi(`Mercadoria ${o.ano}`, RS(r.mercA), def === 'a' ? 'é o próprio pedido' : def === 'b' ? 'pedido + ICMS por dentro' : `pedido ÷ (1 − verbas ${PC(o.vTot)})`, true) +
+    kpi('Equivale em 2026 a', RS(r.merc26), `preço da tela: ${RS(o.merc26)} · desconto implícito ${PC(descImpl)}`) +
+    kpi('Fica com a AMVOX', RS(nA.amvox), `com o preço da tela: ${RS(s.nA.amvox)} · ${SG(perde)} por unidade`) +
+    kpi('Total da nota', RS(nA.nf), `custo do cliente ${RS(nA.cli)}`) +
+    (VE_MC() && SKU.cu != null ? (m => kpi('Margem (MC)', PC(m.mcp), `com verbas e frete das telas ④ e ⑤ · R$ ${R(m.mc)}/un`))(PLM.margem(nA, SKU, mcX(o))) : '');
+  $('tabContra').innerHTML = `<p class="nota">O pedido é lido no ano ${o.ano}. "Equivale em 2026" = o preço que, pela regra H2, deixa a AMVOX com o mesmo valor depois dos tributos. Desconto implícito = quanto esse preço fica abaixo do preço de 2026 da tela (tabela 078${num('fDesc') ? ' com o desconto' : ''}).</p>`;
+}
+
+// ------------------------------------------------------------------ ④ Verbas
+function desenhaVerbas(o, s){
+  const n = s.nA, t = s.T.cbs + s.T.ibs, V = o.vTot * n.merc, ano = o.ano;
+  const nd = PLM.nota(n.merc * (1 - o.vTot), s.z, s.T, s.iA.a, s.temIPI); nd.cli = PLM.custoCliente(nd, o.perfil);
+  const credNfse = ano >= 2027 ? V * t / (1 + t) : 0;
+  const L = [
+    ['Como hoje: VPC/rebate pago depois da venda', n.nf, n.cbs + n.ibs, n.amvox - V, n.cli - V, 'A base da CBS/IBS fica cheia (LC 214 art. 12 § 1º III). A AMVOX recolhe a CBS/IBS sobre a parte do VPC, mas ela vem no preço e o cliente do regime regular credita: para a AMVOX não muda. Com cliente do Simples, vira custo dele.'],
+    ['(A) Desconto incondicional na nota', nd.nf, nd.cbs + nd.ibs, nd.amvox, nd.cli, 'A base cai junto: a AMVOX recolhe menos CBS/IBS e o cliente credita menos (neutro para os dois). O cliente do regime regular perde o crédito de ICMS sobre a parte do desconto; o do Simples sai ganhando.'],
+    ['(B) VPC pago contra NFS-e de marketing da rede', n.nf, n.cbs + n.ibs - credNfse, n.amvox - V + credNfse, n.cli - V + credNfse, ano >= 2027 ? `A AMVOX credita a CBS/IBS da nota de serviço (${R(credNfse)}/un, supondo o VPC pago com o tributo dentro).` : 'Em 2026 a despesa de propaganda não dá crédito de PIS/COFINS.']];
+  const base = L[0][3];
+  $('tabVerbas').innerHTML = `<h2>VPC, VPC adicional e rebate <small>${PC(o.vTot)} da mercadoria = ${RS(V)}/un · ano ${ano}</small></h2>
+    <table><thead><tr><th>Formato</th><th class="n">Total da nota</th><th class="n">CBS/IBS líquida</th><th class="n">Fica com a AMVOX (c)</th><th class="n">Δ × hoje</th><th class="n">Custo do cliente</th><th>Por quê</th></tr></thead><tbody>` +
+    L.map(l => `<tr><td>${l[0]}</td><td class="n">${R(l[1])}</td><td class="n">${R(l[2])}</td><td class="n"><b>${R(l[3])}</b></td><td class="n ${l[3] - base > 0.004 ? 'pos' : l[3] - base < -0.004 ? 'neg' : ''}">${SG(l[3] - base)}</td><td class="n">${R(l[4])}</td><td class="nota" style="margin:0">${esc(l[5])}</td></tr>`).join('') +
+    `</tbody></table><p class="nota">Por unidade, pela regra H2 (o preço repassa o tributo). ${volVerba('vpc', 'VPC')} → ≈ ${MI(D.verbas12m.vpc * 0.105)}/ano de CBS/IBS <b>gerada</b> sobre a parte do VPC em 2027 (em 2026 o PIS/COFINS sobre ela já é recolhido). Não é custo da AMVOX quando o cliente é do regime regular e o preço repassa o tributo; vira custo se a AMVOX segurar o total da nota, com cliente do Simples, e no caixa (a AMVOX recolhe antes de pagar o VPC).</p>`;
+  const Bo = o.verbas.bon * n.merc, baseBo = Bo * (1 - s.z.r * (ano <= 2032 ? s.T.f : 0)), trBo = ano >= 2027 ? baseBo * t : 0;
+  $('tabBonif').innerHTML = `<h2>Bonificação em produto <small>${PC(o.verbas.bon)} da mercadoria = ${RS(Bo)}/un a valor de mercado</small></h2>
+    <table><thead><tr><th>Formato</th><th class="n">CBS/IBS sobre a bonificação</th><th class="n">Fica com a AMVOX (c)</th><th>Por quê</th></tr></thead><tbody>
+    <tr><td>Na própria nota de venda, sem depender de meta</td><td class="n">0,00</td><td class="n"><b>${R(n.amvox - Bo)}</b></td><td class="nota">Não é fornecimento gratuito (LC 214 art. 5º § 1º I): funciona como desconto incondicional.</td></tr>
+    <tr><td>Nota separada (5910/6910) ou ligada a meta</td><td class="n neg">${R(trBo)}</td><td class="n"><b>${R(n.amvox - Bo - trBo)}</b></td><td class="nota">${ano >= 2027 ? 'Pode ser tributada pelo valor de mercado (art. 5º II; art. 12 § 4º) — <span class="tag ac">Fiscal confirma</span>' : 'Em 2026 a bonificação não paga PIS/COFINS.'}</td></tr>
+    </tbody></table><p class="nota">${volVerba('bonif', 'Bonificação')} → até ≈ ${MI(D.verbas12m.bonif * 0.105)}/ano em 2027 se continuar em nota separada.</p>`;
+}
+
+// ------------------------------------------------------------------ ⑤ Cascata e MC (só ADM/GERENTE)
+const mcX = o => ({ vpc: o.vTot, frete: num('mFrete') / 100, comdev: num('mCom') / 100 });
+function desenhaMc(o, s){
+  const x = mcX(o), a = s.n26, b = s.nA;
+  $('mAlvoTxt').textContent = num('mAlvo') + '%';
+  if (SKU.cu == null) { $('cardsMc').innerHTML = ''; $('tabMc').innerHTML = '<p class="vazio">Este SKU não tem custo dep-40 no app de Preços — sem margem.</p>'; return; }
+  const ma = PLM.margem(a, SKU, x), mb = PLM.margem(b, SKU, x), rg = PLM.margemRegua(SKU, o.merc26);
+  const alvo = num('mAlvo') / 100, pmin = PLM.precoDaMargem(D, SKU, o, alvo, x), pmin26 = pmin != null ? pmin / s.k : null;
+  $('cardsMc').innerHTML =
+    kpi(`MC ${o.ano}`, PC(mb.mcp), `R$ ${R(mb.mc)}/un · 2026: ${PC(ma.mcp)}`, true) +
+    kpi(`Preço líquido mínimo p/ MC ${PC(alvo, 0)}`, pmin != null ? RS(pmin) : '–', pmin26 != null ? `equivale a ${RS(pmin26)} em 2026` : 'alvo inalcançável') +
+    kpi('MC pela régua do app de Tabelas', rg ? PC(rg.mcp) : '–', '2026, régua única de 15% sobre o valor com IPI, sem VPC e frete');
+  const L = [['Mercadoria = preço líquido (a)', a.merc, b.merc], ['+ IPI', a.ipi, b.ipi], ['+ CBS/IBS', a.cbs + a.ibs, b.cbs + b.ibs]];
+  if (a.st || b.st) L.push(['+ ICMS-ST', a.st, b.st]);
+  const row = (t, x1, x2, cl) => `<tr class="${cl || ''}"><td>${t}</td><td class="n">${R(x1)}</td><td class="n">${R(x2)}</td><td class="n">${SG(x2 - x1)}</td></tr>`;
+  $('tabMc').innerHTML = `<h2>Cascata por unidade <small>${esc(SKU.c)} ${esc(SKU.d)} · custo dep-40 ${RS(SKU.cu)}</small></h2>
+    <table><thead><tr><th>Linha</th><th class="n">2026</th><th class="n">${o.ano}</th><th class="n">Δ</th></tr></thead><tbody>` +
+    L.map(l => row(l[0], l[1], l[2])).join('') + row('Total da nota', a.nf, b.nf, 'tot') +
+    row('(−) ICMS efetivo (depois do PROBAHIA)', -a.icmsEf, -b.icmsEf) + row('(−) PIS/COFINS', -a.pc, -b.pc) +
+    row('= Receita líquida (fica com a AMVOX)', ma.rl, mb.rl, 'sub') +
+    row(`(−) Comissão + devolução ${PC(x.comdev)} sobre o valor com IPI`, -ma.com, -mb.com) +
+    (SKU.r10 ? row('(−) Royalty R10 3%', -ma.roy, -mb.roy) : '') +
+    row(`(−) VPC + rebate ${PC(x.vpc)}`, -ma.vpc, -mb.vpc) + row(`(−) Frete ${PC(x.frete, 2)}`, -ma.fre, -mb.fre) +
+    row('(−) Custo dep-40 × 1,01', -ma.cus, -mb.cus) + row('= Margem de contribuição', ma.mc, mb.mc, 'tot') +
+    `<tr class="pctl"><td>MC % da receita líquida</td><td class="n">${PC(ma.mcp)}</td><td class="n">${PC(mb.mcp)}</td><td class="n">${PCS(mb.mcp - ma.mcp)}</td></tr></tbody></table>
+    <p class="nota">A MC aqui usa os tributos do SKU no ano; a do app de Tabelas usa a régua única (15% sobre o valor com IPI, média da DRE TCP) — por isso diferem. Pela regra H2 a receita líquida fica igual entre os anos; a MC muda pelo que é calculado sobre o valor com IPI ou sobre a mercadoria.</p>`;
+}
+
+// ------------------------------------------------------------------ ⑥ Conhecimento (markdown simples → HTML)
+function md(t){
+  const lin = String(t).replace(/\r/g, '').split('\n'), out = []; let i = 0;
+  const inl = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>');
+  while (i < lin.length){
+    const l = lin[i];
+    if (/^\|/.test(l)){
+      const rows = []; while (i < lin.length && /^\|/.test(lin[i])) rows.push(lin[i++]);
+      const cel = r => r.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const al = rows[1] && /^\|?\s*:?-+/.test(rows[1]) ? cel(rows[1]).map(c => /-:$/.test(c) ? 'n' : '') : [];
+      const corpo = rows.slice(al.length ? 2 : 1);
+      out.push('<div class="rolar"><table><thead><tr>' + cel(rows[0]).map((c, j) => `<th class="${al[j] || ''}">${inl(c)}</th>`).join('') + '</tr></thead><tbody>' +
+        corpo.map(r => '<tr>' + cel(r).map((c, j) => `<td class="${al[j] || ''}">${inl(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>');
+      continue;
+    }
+    if (/^#\s/.test(l)) out.push('<h1>' + inl(l.slice(2)) + '</h1>');
+    else if (/^##\s/.test(l)) out.push('<h2>' + inl(l.slice(3)) + '</h2>');
+    else if (/^>\s?/.test(l)){ const q = []; while (i < lin.length && /^>/.test(lin[i])) q.push(inl(lin[i++].replace(/^>\s?/, ''))); out.push('<blockquote>' + q.join('<br>') + '</blockquote>'); continue; }
+    else if (/^\s*-\s/.test(l)){ const q = []; while (i < lin.length && /^\s*-\s/.test(lin[i])) q.push('<li>' + inl(lin[i++].replace(/^\s*-\s/, '')) + '</li>'); out.push('<ul>' + q.join('') + '</ul>'); continue; }
+    else if (l.trim()) out.push('<p>' + inl(l) + '</p>');
+    i++;
+  }
+  return out.join('\n');
+}
+
+inicia();
+</script>
+</body></html>
