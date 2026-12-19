@@ -9,7 +9,7 @@
 <style>
   /* Simulador de PREÇO LÍQUIDO — E1 (aprovada pelo Silvio em 18/12/2026; proposta V2 em
      analises-claude/reforma_tributaria/preco_liquido_2026-12/). Telas: ① Tradutor ② Comparativo 2026 × ano ③ Contraproposta
-     ④ Verbas ⑤ Cascata e MC ⑥ Conhecimento. NENHUM dado embutido: tudo vem de app_bloco (pagina 'preco_liquido') depois do
+     ④ Verbas ⑤ Cascata e MC ⑥ Decomposição (cascata visual: da nota ao bolso) ⑦ Conhecimento. NENHUM dado embutido: tudo vem de app_bloco (pagina 'preco_liquido') depois do
      login — gravado no Mac por ~/Documents/AMVOX_RT/scripts/app_dados_pl.py. Motor = preco_liquido_motor.js (só fórmulas;
      provado em 30 notas reais contra o App Reforma: prova_pl.py). E1 = só Controladoria (papel ADM).
      Margem: mesma regra de visão do app de Tabelas (ADM e GERENTE veem; REPRESENTANTE não). Margem nunca sai em arquivo.
@@ -80,6 +80,18 @@
   a{color:var(--accent)}
   .fixos{position:fixed;right:14px;bottom:14px;z-index:99}
   .fixos button{cursor:pointer;border:1px solid #444;background:#141414;color:#eee;font:600 12px -apple-system,sans-serif;padding:7px 14px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.3);margin-left:8px}
+  /* ⑥ Decomposição — cascata horizontal */
+  .wf{display:grid;grid-template-columns:minmax(150px,240px) 1fr 92px 58px;gap:4px 10px;align-items:center;font-size:13px}
+  .wf .lb{line-height:1.25} .wf .lb.t{font-weight:700} .wf .vl,.wf .pc{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .wf .vl.t{font-weight:700} .wf .pc{color:var(--muted);font-size:12px}
+  .wf .tr{position:relative;height:20px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#F1F0ED calc(10% - 1px) 10%)}
+  .wf .bar{position:absolute;top:2px;bottom:2px;border-radius:3px;min-width:2px}
+  .wf .bar.tot{background:var(--ink)} .wf .bar.trib{background:#E8888C} .wf .bar.trib-fora{background:#B9BEC8}
+  .wf .bar.verba{background:#E9B45A} .wf .bar.custo{background:#9AA0A6} .wf .bar.mc{background:var(--ok)} .wf .bar.mcneg{background:var(--neg)}
+  .wf .sep{grid-column:1/-1;border-top:1px dashed var(--line);margin:2px 0}
+  .legenda{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+  .legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  @media (max-width:640px){ .wf{grid-template-columns:118px 1fr 74px;font-size:12px} .wf .pc{display:none} }
   @media (max-width:640px){ main{padding:14px 12px 70px} .grade2{grid-template-columns:1fr} .kpi .v{font-size:20px} }
 tr.grp td{font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;padding-top:14px;border-bottom:none}
 tr.pctl td{font-style:italic;color:#555}
@@ -112,7 +124,8 @@ tr.pctl td{font-style:italic;color:#555}
   <button data-t="contra">③ Contraproposta</button>
   <button data-t="verbas">④ Verbas</button>
   <button data-t="mc" class="so-mc">⑤ Cascata e MC</button>
-  <button data-t="conhec">⑥ Conhecimento</button>
+  <button data-t="dec">⑥ Decomposição</button>
+  <button data-t="conhec">⑦ Conhecimento</button>
 </nav>
 <div class="fglobal" id="filtros" hidden>
   <label class="rot">Produto<input type="text" id="fSku" list="lSku" placeholder="Código ou parte do nome" autocomplete="off"></label>
@@ -179,6 +192,16 @@ tr.pctl td{font-style:italic;color:#555}
     </div>
     <div class="cards" id="cardsMc"></div>
     <div class="painel rolar" id="tabMc"></div>
+  </section>
+
+  <section class="tela" id="t-dec">
+    <div class="painel">
+      <h2>Decomposição do preço <small>do que o cliente paga até o que fica com a AMVOX · por unidade</small></h2>
+      <div class="barra"><div class="chips" id="decAno"></div><span class="fonte" id="decFonte"></span></div>
+    </div>
+    <div class="cards" id="cardsDec"></div>
+    <div class="painel"><div id="graDec"></div></div>
+    <div class="painel rolar" id="tabDec"></div>
   </section>
 
   <section class="tela" id="t-conhec">
@@ -279,7 +302,7 @@ function estado(){
 function desenha(){
   if (!D || !SKU) return;
   const o = estado(), s = PLM.simula(D, SKU, o);
-  desenhaTrad(o, s); desenhaComp(o, s); desenhaContra(o, s); desenhaVerbas(o, s); if (VE_MC()) desenhaMc(o, s);
+  desenhaTrad(o, s); desenhaComp(o, s); desenhaContra(o, s); desenhaVerbas(o, s); if (VE_MC()) desenhaMc(o, s); desenhaDec(o, s);
 }
 const kpi = (t, v, sub, dest) => `<div class="kpi${dest ? ' dest' : ''}"><div class="t">${t}</div><div class="v">${v}</div><div class="s">${sub || ''}</div></div>`;
 
@@ -441,7 +464,88 @@ function desenhaMc(o, s){
     <p class="nota">A MC aqui usa os tributos do SKU no ano; a do app de Tabelas usa a régua única (15% sobre o valor com IPI, média da DRE TCP) — por isso diferem. Pela regra H2 a receita líquida fica igual entre os anos; a MC muda pelo que é calculado sobre o valor com IPI ou sobre a mercadoria.</p>`;
 }
 
-// ------------------------------------------------------------------ ⑥ Conhecimento (markdown simples → HTML)
+// ------------------------------------------------------------------ ⑥ Decomposição (cascata visual — "da nota ao bolso")
+/* Uma linha por degrau. tipo: tot (subtotal), trib (tributo por dentro), trib-fora (tributo por fora), verba, custo, mc.
+   Fecha por construção: nota − IPI − ST − CBS/IBS = mercadoria; mercadoria − ICMS ef. − PIS/COFINS − DIFAL = fica com a AMVOX (PLM.nota);
+   depois das verbas e, para ADM/GERENTE, comissão, royalty, frete e custo = MC (mesma conta de PLM.margem). */
+let DEC_VISTA = 'ano';
+function linhasDec(o, n, veMc){
+  const V = o.vTot * n.merc, L = [];
+  L.push(['Total da nota (o que o cliente paga)', n.nf, 'tot']);
+  if (n.ipi) L.push(['(−) IPI', -n.ipi, 'trib-fora']);
+  if (n.st) L.push(['(−) ICMS-ST', -n.st, 'trib-fora']);
+  if (n.cbs + n.ibs) L.push(['(−) CBS + IBS por fora', -(n.cbs + n.ibs), 'trib-fora']);
+  L.push(['= Preço líquido (a) — mercadoria', n.merc, 'tot']);
+  if (n.icmsEf) L.push(['(−) ICMS efetivo (depois do PROBAHIA)', -n.icmsEf, 'trib']);
+  if (n.pc) L.push(['(−) PIS/COFINS por dentro', -n.pc, 'trib']);
+  if (n.difal) L.push(['(−) DIFAL/FCP', -n.difal, 'trib']);
+  L.push(['= Fica com a AMVOX (receita líquida)', n.amvox, 'tot']);
+  if (V) { L.push([`(−) VPC + VPC adic. + rebate ${PC(o.vTot)}`, -V, 'verba']); L.push(['= Depois das verbas', n.amvox - V, 'tot']); }
+  if (veMc && SKU.cu != null) {
+    const m = PLM.margem(n, SKU, mcX(o));
+    L.push([`(−) Comissão + devolução ${PC(mcX(o).comdev)} s/ valor com IPI`, -m.com, 'verba']);
+    if (m.roy) L.push(['(−) Royalty R10 3%', -m.roy, 'verba']);
+    if (m.fre) L.push([`(−) Frete ${PC(mcX(o).frete, 2)}`, -m.fre, 'custo']);
+    L.push(['(−) Custo dep-40 × 1,01', -m.cus, 'custo']);
+    L.push(['= Margem de contribuição', m.mc, m.mc >= 0 ? 'mc' : 'mcneg']);
+  }
+  return L;
+}
+function desenhaDec(o, s){
+  const veMc = VE_MC(), n = DEC_VISTA === '2026' ? s.n26 : s.nA, ano = DEC_VISTA === '2026' ? 2026 : o.ano;
+  $('decAno').innerHTML = [['2026', '2026'], ['ano', String(o.ano)]].map(([k, t]) => `<button class="chip${DEC_VISTA === k ? ' on' : ''}" data-v="${k}">${t}</button>`).join('');
+  $('decAno').onclick = e => { const b = e.target.closest('button'); if (b) { DEC_VISTA = b.dataset.v; desenha(); } };
+  $('decFonte').textContent = `${SKU.c} · ${PLM.PERFIS[o.perfil].nome} · ${o.perfil === 'BA' ? 'BA' : 'UF ' + o.uf}` + (DEC_VISTA === 'ano' ? ` · preço de 2026 ajustado pelo fator k ${R(s.k, 4)} (regra H2)` : '');
+
+  const L = linhasDec(o, n, veMc);
+  // checagem de fechamento: cada subtotal = anterior + degraus
+  let acc = 0, ok = true;
+  L.forEach(([, v, t], i) => { if (i === 0) { acc = v; return; } if (t === 'tot' || t === 'mc' || t === 'mcneg') { if (Math.abs(acc - v) > 0.01) ok = false; acc = v; } else acc += v; });
+
+  const tabela = PLM.margem && veMc && SKU.cu != null ? PLM.margem(n, SKU, mcX(o)) : null;
+  const tribDentro = n.icmsEf + n.pc + n.difal, tribFora = n.ipi + n.st + n.cbs + n.ibs;
+  const precoTab = num('fPreco') * (DEC_VISTA === 'ano' ? s.k : 1), desc = precoTab - n.merc;
+  $('cardsDec').innerHTML =
+    kpi(DEC_VISTA === 'ano' ? `Preço de tabela (equivalente ${o.ano})` : 'Preço de tabela 2026', RS(precoTab), desc > 0.004 ? `desconto ${RS(desc)} (${PC(desc / precoTab)}) → preço líquido ${RS(n.merc)}` : `sem desconto · preço líquido ${RS(n.merc)}`) +
+    kpi('Tributos na nota', PC((tribDentro + tribFora) / n.nf), `${RS(tribDentro + tribFora)}/un · por fora ${RS(tribFora)} + por dentro ${RS(tribDentro)}`) +
+    kpi('Fica com a AMVOX', PC(n.amvox / n.nf), `da nota · ${RS(n.amvox)}/un · ${PC(n.amvox / n.merc)} do preço líquido`, true) +
+    (tabela ? kpi('Margem de contribuição', PC(tabela.mcp), `R$ ${R(tabela.mc)}/un · ${PC(tabela.mc / n.nf)} da nota`) : '');
+
+  // escala: de min(0, menor ponto) até o total da nota
+  let pts = [0], run = 0;
+  L.forEach(([, v, t], i) => { if (i === 0 || t === 'tot' || t === 'mc' || t === 'mcneg') run = v; else run += v; pts.push(run); });
+  const lo = Math.min(...pts), hi = Math.max(...pts), W = hi - lo || 1, X = v => (v - lo) / W * 100;
+  run = 0;
+  const rows = L.map(([lb, v, t], i) => {
+    let a, b, cls = t;
+    if (i === 0 || t === 'tot' || t === 'mc' || t === 'mcneg') { a = Math.min(0, v); b = Math.max(0, v); run = v; }
+    else { const fim = run + v; a = Math.min(run, fim); b = Math.max(run, fim); run = fim; }
+    const sub = t === 'tot' || t === 'mc' || t === 'mcneg';
+    return (sub && i > 0 ? '<div class="sep"></div>' : '') +
+      `<div class="lb${sub ? ' t' : ''}">${esc(lb)}</div>` +
+      `<div class="tr"><div class="bar ${cls}" style="left:${X(a).toFixed(2)}%;width:${(X(b) - X(a)).toFixed(2)}%"></div></div>` +
+      `<div class="vl${sub ? ' t' : ''}">${R(v)}</div><div class="pc">${PC(Math.abs(v) / n.nf)}</div>`;
+  }).join('');
+  $('graDec').innerHTML = `<h2>Cascata ${ano} <small>R$ por unidade · % sobre o total da nota</small></h2><div class="wf">${rows}</div>
+    <div class="legenda"><span><i style="background:var(--ink)"></i>Subtotal</span><span><i style="background:#B9BEC8"></i>Tributo por fora (cliente paga)</span>
+    <span><i style="background:#E8888C"></i>Tributo por dentro (sai do preço)</span><span><i style="background:#E9B45A"></i>Verbas e comissão</span>` +
+    (veMc ? '<span><i style="background:#9AA0A6"></i>Frete e custo</span><span><i style="background:var(--ok)"></i>Margem</span>' : '') + `</div>` +
+    (ok ? '' : '<div class="aviso er">A cascata não fechou com o total — avise a Controladoria.</div>') +
+    `<p class="nota">ICMS destacado ${RS(n.icms)}: ${n.icms - n.icmsEf > 0.004 ? `${RS(n.icms - n.icmsEf)} ficam com a AMVOX pelo PROBAHIA (aparecem dentro de "Fica com a AMVOX")` : 'sem estorno PROBAHIA nesta venda'}. Bonificação em produto (tela ④) não entra: é custo de produto, tratado à parte.` +
+    (veMc ? '' : ' Custo e margem: só ADM e GERENTE.') + '</p>';
+
+  // tabela 2026 × ano, mesmas linhas
+  const A = linhasDec(o, s.n26, veMc), B = linhasDec(o, s.nA, veMc), mapB = new Map(B.map(l => [l[0], l[1]])), mapA = new Map(A.map(l => [l[0], l[1]]));
+  const nomes = [...A.map(l => l[0]), ...B.map(l => l[0]).filter(x => !mapA.has(x))];
+  const tipo = new Map([...A, ...B].map(l => [l[0], l[2]]));
+  $('tabDec').innerHTML = `<h2>2026 × ${o.ano} <small>mesmos degraus · Δ em R$ e em pontos da nota</small></h2>
+    <table><thead><tr><th>Degrau</th><th class="n">2026</th><th class="n">% nota</th><th class="n">${o.ano}</th><th class="n">% nota</th><th class="n">Δ R$</th><th class="n">Δ p.p.</th></tr></thead><tbody>` +
+    nomes.map(t => { const x = mapA.get(t) || 0, y = mapB.get(t) || 0, sub = ['tot', 'mc', 'mcneg'].includes(tipo.get(t));
+      return `<tr class="${sub ? 'sub' : ''}"><td>${esc(t)}</td><td class="n">${R(x)}</td><td class="n pct">${PC(Math.abs(x) / s.n26.nf)}</td><td class="n">${R(y)}</td><td class="n pct">${PC(Math.abs(y) / s.nA.nf)}</td>` +
+        `<td class="n">${SG(y - x)}</td><td class="n">${PCS(y / s.nA.nf - x / s.n26.nf)}</td></tr>`; }).join('') + '</tbody></table>';
+}
+
+// ------------------------------------------------------------------ ⑦ Conhecimento (markdown simples → HTML)
 function md(t){
   const lin = String(t).replace(/\r/g, '').split('\n'), out = []; let i = 0;
   const inl = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>');
