@@ -1369,4 +1369,5 @@ if (typeof instalaOrcDecisoes === 'function') instalaOrcDecisoes();       // 15/
 if (typeof instalaOrcExcecoes === 'function') instalaOrcExcecoes();       // 15/11/2026: exceções conta × centro de custo EDITÁVEIS (o PT lê a cada geração) — orcamento_excecoes.js
 if (typeof instalaOrcCC === 'function') instalaOrcCC();                   // 16/11/2026: de-para de centros de custo EDITÁVEL (o PT lê a cada geração) — orcamento_cc.js
 if (typeof instalaOrcSetores === 'function') instalaOrcSetores();         // 16/11/2026: setores × gestores EDITÁVEIS (o PT lê a cada geração) — orcamento_setores.js
+if (typeof instalaOrcObz === 'function') instalaOrcObz();                 // 21/12/2026: OBZ — Mix e DRE por linha, curva receita × MC, custo do plano P&D, respostas à TCP e janela-base nas DREs — orcamento_obz.js
 inicia();
