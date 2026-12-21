@@ -12,7 +12,10 @@
      ④ Verbas ⑤ Cascata e MC ⑥ Decomposição (cascatas: da nota ao bolso; matemática do preço nota atual → nova nota) ⑦ Conhecimento. NENHUM dado embutido: tudo vem de app_bloco (pagina 'preco_liquido') depois do
      login — gravado no Mac por ~/Documents/AMVOX_RT/scripts/app_dados_pl.py. Motor = preco_liquido_motor.js (só fórmulas;
      provado em 30 notas reais contra o App Reforma: prova_pl.py). E1 = só Controladoria (papel ADM).
-     Margem: mesma regra de visão do app de Tabelas (ADM e GERENTE veem; REPRESENTANTE não). Margem nunca sai em arquivo.
+     E2 (21/12/2026): todos com o app 'precos' (mesmo cadastro do app de Tabelas). REPRESENTANTE lê o bloco
+     'preco_liquido_rep' (sem custo, sem volumes de verbas, Conhecimento sem as partes internas — política app_bloco_rep, 039).
+     Margem: mesma regra de visão do app de Tabelas (ADM e GERENTE veem; demais não). Margem nunca sai em arquivo:
+     o PDF COMERCIAL leva só preço líquido, tributos do ano e custo do cliente.
      Tráfego: 1 leitura ao abrir (~12 KB comprimidos); sem recarga por relógio. */
   :root{
     --ink:#17181A; --muted:#6B7076; --line:#E6E5E2; --ground:#F7F6F4; --panel:#FFFFFF;
@@ -113,6 +116,11 @@ tr.pctl td{font-style:italic;color:#555}
   .md blockquote{margin:8px 0;padding:8px 12px;background:var(--ground);border-left:4px solid var(--accent);color:var(--muted)}
   .md p,.md li{line-height:1.55} .md table{margin:6px 0 10px} .md code{background:#F1F0ED;padding:0 4px;border-radius:4px;font-size:12px}
   .so-mc{} body.sem-mc .so-mc{display:none!important}
+  .pdfbar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-left:auto}
+  .pdfbar button{cursor:pointer;border:1px solid var(--line);background:#fff;font:600 12px var(--sans);padding:8px 12px;border-radius:6px}
+  .pdfbar button.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .pdfbar #pCli{width:170px}
+  .pdfbar .n{font:600 11px var(--sans);color:var(--muted);align-self:center}
 </style></head><body>
 <header>
   <span class="marca">AMV<b>O</b>X</span><h1>Simulador de Preço Líquido — reforma tributária</h1>
@@ -135,6 +143,13 @@ tr.pctl td{font-style:italic;color:#555}
   <label class="rot">Perfil do cliente<select id="fPerfil"></select></label>
   <label class="rot">UF de destino<select id="fUf"></select></label>
   <label class="rot">Ano<select id="fAno"></select></label>
+  <div class="pdfbar">
+    <label class="rot">Cliente no PDF (opcional)<input type="text" id="pCli" maxlength="80" placeholder="Nome do cliente"></label>
+    <button id="bAdd" title="Guarda este produto, preço, perfil, UF e ano para o PDF comercial">＋ Pôr no PDF</button>
+    <span class="n" id="nPdf"></span>
+    <button id="bPdf" class="pri" title="Preço líquido e tributos do ano por produto, sem custo e sem margem">PDF comercial</button>
+    <button id="bLimpa" title="Esvazia a lista do PDF">Limpar</button>
+  </div>
 </div>
 <main>
   <div class="status" id="status">Carregando o simulador…</div>
@@ -235,17 +250,18 @@ async function inicia(){
   let apps = [];
   try { const { data } = await SB.from('profiles').select('papel,apps').eq('id', session.user.id).single();
         apps = (data && data.apps) || []; window.PAPEL = (data && data.papel) || 'CONSULTA'; } catch (e) {}
-  // E1 (18/12/2026): só a Controladoria. E2 libera Gerentes e Representantes (sem custo) — decisão do Silvio depois da prova.
-  if (!apps.includes('precos') || window.PAPEL !== 'ADM') { semAcessoApp('o Simulador de Preço Líquido (em construção — por enquanto só a Controladoria)'); return; }
+  // E2 (21/12/2026): todos com o app de Preços. O REPRESENTANTE lê a cópia sem custo (_rep).
+  if (!apps.includes('precos')) { semAcessoApp('o Simulador de Preço Líquido'); return; }
+  const REP = window.PAPEL === 'REPRESENTANTE', PAG = REP ? 'preco_liquido_rep' : 'preco_liquido';
   window.USUARIO_EMAIL = session.user.email;
   window.USUARIO_NOME = (session.user.user_metadata && session.user.user_metadata.nome) || '';
   if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
   document.documentElement.style.visibility = 'visible';
   document.dispatchEvent(new CustomEvent('papel-pronto'));
   try {
-    if (window.PL_FONTE_LOCAL) D = await (await fetch(window.PL_FONTE_LOCAL, { cache:'no-store' })).json();   // só na prévia local
+    if (window.PL_FONTE_LOCAL) D = await (await fetch(REP ? window.PL_FONTE_LOCAL.replace('.json', '_rep.json') : window.PL_FONTE_LOCAL, { cache:'no-store' })).json();   // só na prévia local
     else {
-      const { data, error } = await SB.from('app_bloco').select('texto').eq('pagina', 'preco_liquido').eq('nome', 'dados').maybeSingle();
+      const { data, error } = await SB.from('app_bloco').select('texto').eq('pagina', PAG).eq('nome', 'dados').maybeSingle();
       if (error) throw error;
       if (!data) throw new Error('base vazia ou sem permissão');
       D = JSON.parse(data.texto);
@@ -270,7 +286,8 @@ function montaControles(){
   D.skus.forEach(s => IDX[s.c] = s);
   $('lSku').innerHTML = D.skus.map(s => `<option value="${esc(s.c + ' — ' + s.d)}">`).join('');
   const vend = s => (s.fo ? s.fo[3] : 0) + (s.ba ? s.ba[3] : 0);
-  const ini = [...D.skus].filter(s => s.cu != null).sort((a, b) => vend(b) - vend(a))[0] || D.skus[0];
+  const comCusto = D.skus.filter(s => s.cu != null);
+  const ini = [...(comCusto.length ? comCusto : D.skus)].sort((a, b) => vend(b) - vend(a))[0] || D.skus[0];
   $('fPerfil').innerHTML = Object.entries(PLM.PERFIS).map(([k, p]) => `<option value="${k}">${esc(p.nome)}</option>`).join('');
   $('fUf').innerHTML = D.frete.map(([uf]) => `<option${uf === 'SP' ? ' selected' : ''}>${uf}</option>`).join('');
   $('fAno').innerHTML = Object.keys(D.anos).filter(a => a !== '2026').map(a => `<option${a === '2027' ? ' selected' : ''}>${a}</option>`).join('');
@@ -286,6 +303,12 @@ function montaControles(){
     document.querySelectorAll('#abas button').forEach(x => x.classList.toggle('on', x === b));
     document.querySelectorAll('.tela').forEach(s => s.classList.toggle('on', s.id === 't-' + b.dataset.t)); scrollTo(0, 0); };
   $('conhec').innerHTML = md(D.conhecimento || 'Sem conteúdo.');
+  $('bAdd').onclick = () => { const o = estado(); LISTA = LISTA.filter(x => !(x.c === SKU.c && x.perfil === o.perfil && x.uf === o.uf && x.ano === o.ano));
+    LISTA.push({ c: SKU.c, preco: num('fPreco'), desc: num('fDesc'), perfil: o.perfil, uf: o.uf, ano: o.ano }); guardaLista(); };
+  $('bLimpa').onclick = () => { LISTA = []; guardaLista(); };
+  $('bPdf').onclick = pdfComercial;
+  try { LISTA = JSON.parse(sessionStorage.getItem('pl_lista') || '[]').filter(x => IDX[x.c]); } catch (e) { LISTA = []; }
+  guardaLista();
   ajustaFrete();
 }
 function escolhe(s){
@@ -429,13 +452,13 @@ function desenhaVerbas(o, s){
   $('tabVerbas').innerHTML = `<h2>VPC, VPC adicional e rebate <small>${PC(o.vTot)} da mercadoria = ${RS(V)}/un · ano ${ano}</small></h2>
     <table><thead><tr><th>Formato</th><th class="n">Total da nota</th><th class="n">CBS/IBS líquida</th><th class="n">Fica com a AMVOX (c)</th><th class="n">Δ × hoje</th><th class="n">Custo do cliente</th><th>Por quê</th></tr></thead><tbody>` +
     L.map(l => `<tr><td>${l[0]}</td><td class="n">${R(l[1])}</td><td class="n">${R(l[2])}</td><td class="n"><b>${R(l[3])}</b></td><td class="n ${l[3] - base > 0.004 ? 'pos' : l[3] - base < -0.004 ? 'neg' : ''}">${SG(l[3] - base)}</td><td class="n">${R(l[4])}</td><td class="nota" style="margin:0">${esc(l[5])}</td></tr>`).join('') +
-    `</tbody></table><p class="nota">Por unidade, pela regra H2 (o preço repassa o tributo). ${volVerba('vpc', 'VPC')} → ≈ ${MI(D.verbas12m.vpc * 0.105)}/ano de CBS/IBS <b>gerada</b> sobre a parte do VPC em 2027 (em 2026 o PIS/COFINS sobre ela já é recolhido). Não é custo da AMVOX quando o cliente é do regime regular e o preço repassa o tributo; vira custo se a AMVOX segurar o total da nota, com cliente do Simples, e no caixa (a AMVOX recolhe antes de pagar o VPC).</p>`;
+    `</tbody></table><p class="nota">Por unidade, pela regra H2 (o preço repassa o tributo). ${D.verbas12m ? `${volVerba('vpc', 'VPC')} → ≈ ${MI(D.verbas12m.vpc * 0.105)}/ano de CBS/IBS <b>gerada</b> sobre a parte do VPC em 2027 (em 2026 o PIS/COFINS sobre ela já é recolhido).` : 'Em 2027 a CBS/IBS sobre a parte do VPC é <b>gerada</b> (em 2026 o PIS/COFINS sobre ela já é recolhido).'} Não é custo da AMVOX quando o cliente é do regime regular e o preço repassa o tributo; vira custo se a AMVOX segurar o total da nota, com cliente do Simples, e no caixa (a AMVOX recolhe antes de pagar o VPC).</p>`;
   const Bo = o.verbas.bon * n.merc, baseBo = Bo * (1 - s.z.r * (ano <= 2032 ? s.T.f : 0)), trBo = ano >= 2027 ? baseBo * t : 0;
   $('tabBonif').innerHTML = `<h2>Bonificação em produto <small>${PC(o.verbas.bon)} da mercadoria = ${RS(Bo)}/un a valor de mercado</small></h2>
     <table><thead><tr><th>Formato</th><th class="n">CBS/IBS sobre a bonificação</th><th class="n">Fica com a AMVOX (c)</th><th>Por quê</th></tr></thead><tbody>
     <tr><td>Na própria nota de venda, sem depender de meta</td><td class="n">0,00</td><td class="n"><b>${R(n.amvox - Bo)}</b></td><td class="nota">Não é fornecimento gratuito (LC 214 art. 5º § 1º I): funciona como desconto incondicional.</td></tr>
     <tr><td>Nota separada (5910/6910) ou ligada a meta</td><td class="n neg">${R(trBo)}</td><td class="n"><b>${R(n.amvox - Bo - trBo)}</b></td><td class="nota">${ano >= 2027 ? 'Pode ser tributada pelo valor de mercado (art. 5º II; art. 12 § 4º) — <span class="tag ac">Fiscal confirma</span>' : 'Em 2026 a bonificação não paga PIS/COFINS.'}</td></tr>
-    </tbody></table><p class="nota">${volVerba('bonif', 'Bonificação')} → até ≈ ${MI(D.verbas12m.bonif * 0.105)}/ano em 2027 se continuar em nota separada.</p>`;
+    </tbody></table>${D.verbas12m ? `<p class="nota">${volVerba('bonif', 'Bonificação')} → até ≈ ${MI(D.verbas12m.bonif * 0.105)}/ano em 2027 se continuar em nota separada.</p>` : ''}`;
 }
 
 // ------------------------------------------------------------------ ⑤ Cascata e MC (só ADM/GERENTE)
@@ -585,6 +608,54 @@ function desenhaDec(o, s){
     nomes.map(t => { const x = mapA.get(t) || 0, y = mapB.get(t) || 0, sub = ['tot', 'mc', 'mcneg'].includes(tipo.get(t));
       return `<tr class="${sub ? 'sub' : ''}"><td>${esc(t)}</td><td class="n">${R(x)}</td><td class="n pct">${PC(Math.abs(x) / s.n26.nf)}</td><td class="n">${R(y)}</td><td class="n pct">${PC(Math.abs(y) / s.nA.nf)}</td>` +
         `<td class="n">${SG(y - x)}</td><td class="n">${PCS(y / s.nA.nf - x / s.n26.nf)}</td></tr>`; }).join('') + '</tbody></table>';
+}
+
+// ------------------------------------------------------------------ PDF COMERCIAL (E2) — sem custo e sem margem
+let LISTA = [];
+function guardaLista(){
+  try { sessionStorage.setItem('pl_lista', JSON.stringify(LISTA)); } catch (e) {}
+  $('nPdf').textContent = LISTA.length ? LISTA.length + (LISTA.length > 1 ? ' produtos na lista' : ' produto na lista') : 'lista vazia: o PDF sai com a tela atual';
+}
+function pdfComercial(){
+  const itens = LISTA.length ? LISTA : [(o => ({ c: SKU.c, preco: num('fPreco'), desc: num('fDesc'), perfil: o.perfil, uf: o.uf, ano: o.ano }))(estado())];
+  const L = itens.map(x => { const sku = IDX[x.c], o = { perfil: x.perfil, uf: x.uf, ano: x.ano, merc26: x.preco * (1 - x.desc / 100) };
+    return { x, sku, s: PLM.simula(D, sku, o) }; });
+  const um = k => new Set(itens.map(x => x[k])).size === 1;
+  const fixo = um('perfil') && um('uf') && um('ano'), i0 = itens[0], temST = L.some(l => l.s.nA.st || l.s.n26.st);
+  const anoCab = fixo ? String(i0.ano) : 'ano';
+  const cli = String($('pCli').value || '').trim(), hoje = new Date().toLocaleDateString('pt-BR');
+  const cab = `<tr><th>Código</th><th>Produto</th><th>NCM</th>${fixo ? '' : '<th>Perfil · UF · ano</th>'}<th class="n">Preço 2026<br><small>mercadoria</small></th><th class="n">Nota 2026</th>
+    <th class="n dest">Preço líquido ${anoCab}<br><small>(a)</small></th><th class="n">IPI</th><th class="n">CBS</th><th class="n">IBS</th>${temST ? '<th class="n">ICMS-ST</th>' : ''}
+    <th class="n">Nota ${anoCab}</th><th class="n">Δ nota</th><th class="n">Custo do cliente ${anoCab}<br><small>depois dos créditos</small></th><th class="n">Δ custo</th></tr>`;
+  const lin = L.map(({ x, sku, s }) => { const a = s.n26, b = s.nA;
+    return `<tr><td>${esc(sku.c)}</td><td>${esc(sku.d)}</td><td>${fmtNcm(sku.ncm)}</td>${fixo ? '' : `<td>${({ REG: 'Regular', BA: 'Regular BA', SN: 'Simples' })[x.perfil] || esc(x.perfil)} · ${x.perfil === 'BA' ? 'BA' : esc(x.uf)} · ${x.ano}</td>`}
+      <td class="n">${R(a.merc)}</td><td class="n">${R(a.nf)}</td><td class="n dest"><b>${R(b.merc)}</b></td><td class="n">${R(b.ipi)}<br><small>${PC(s.iA.a, 2)}</small></td>
+      <td class="n">${R(b.cbs)}</td><td class="n">${R(b.ibs)}</td>${temST ? `<td class="n">${R(b.st)}</td>` : ''}<td class="n"><b>${R(b.nf)}</b></td><td class="n">${PCS(b.nf / a.nf - 1)}</td>
+      <td class="n">${R(b.cli)}</td><td class="n">${PCS(b.cli / a.cli - 1)}</td></tr>`; }).join('');
+  const T = L[0].s.T;
+  const pf = fixo ? `${esc(PLM.PERFIS[i0.perfil].nome)} · ${i0.perfil === 'BA' ? 'dentro da BA' : 'UF de destino ' + esc(i0.uf)} · ano ${i0.ano}` : 'Perfil, UF e ano por linha';
+  const notas = [
+    '(a) Preço líquido = valor da mercadoria na nota, sem os tributos cobrados por fora (CBS, IBS, IPI e ICMS-ST). O ICMS continua por dentro do preço enquanto existir (até 2032).',
+    `Preço de ${fixo ? i0.ano : 'cada ano'} = mesma venda de 2026 sem o PIS/COFINS que vinha embutido no preço (extintos em 2027). Não é "tirar 9,25%": o PIS/COFINS da AMVOX já é calculado sem o ICMS.`,
+    `CBS e IBS por fora, sobre a mercadoria sem o ICMS (LC 214/2025)${fixo ? ` — ${i0.ano}: CBS ${PC(T.cbs, 2)} e IBS ${PC(T.ibs, 2)}` : ''}. O comprador do regime regular credita a CBS/IBS.`,
+    'Custo do cliente = total da nota menos os créditos do perfil: regime regular fora da BA credita ICMS, PIS/COFINS (2026) e CBS/IBS; dentro da BA não credita o ICMS da entrada (Decreto BA 4.316/95, art. 3º); o Simples Nacional não credita. IPI e ICMS-ST ficam no custo.',
+    'IPI a partir de 2027: lista preliminar da Receita Federal (consulta pública de 01/12/2026), sujeita à lista definitiva.',
+    'Valores por unidade, em R$. Simulação de referência para a negociação: não é proposta comercial; prazos, verbas e condições seguem a política comercial vigente.'];
+  const w = window.open('', '_blank'); if (!w) { alert('O navegador bloqueou a janela do PDF. Libere pop-ups para este site.'); return; }
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>PRECO_LIQUIDO_${esc((cli || 'SIMULACAO').replace(/[^\wÀ-ú]+/g, '_').toUpperCase())}_${hoje.replace(/\//g, '-')}</title>
+<style>@page{size:A4 landscape;margin:11mm}*{box-sizing:border-box}body{font:10.5px -apple-system,'Segoe UI',Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #C00000;padding-bottom:6px;margin-bottom:8px}
+.marca{font:800 20px Arial,sans-serif;letter-spacing:.06em}.marca b{color:#C00000}h1{font:700 15px Arial,sans-serif;margin:0}.sub{color:#555;margin-top:2px}
+table{width:100%;border-collapse:collapse;margin-top:6px}th{background:#111;color:#fff;font-weight:600;padding:5px 5px;text-align:left;vertical-align:bottom}th small,td small{font-weight:400;color:#888}
+th.dest{background:#C00000}td{padding:4px 5px;border-bottom:1px solid #D9D9D9;vertical-align:top}td.dest{background:#FBEAEA}.n{text-align:right;white-space:nowrap}
+ol{margin:10px 0 0 16px;padding:0;color:#333;line-height:1.45}li{margin:2px 0}.pe{margin-top:8px;color:#777;font-size:9.5px;display:flex;justify-content:space-between}tr{break-inside:avoid}</style></head><body>
+<div class="top"><div><div class="marca">AMV<b>O</b>X</div></div><div style="text-align:right"><h1>Preço líquido — reforma tributária${cli ? ' · ' + esc(cli) : ''}</h1>
+<div class="sub">${pf} · comparado com a mesma venda em 2026</div></div></div>
+<table><thead>${cab}</thead><tbody>${lin}</tbody></table>
+<ol>${notas.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+<div class="pe"><span>Simulador de Preço Líquido AMVOX · base ${esc(D.meta.gerado_em)}</span><span>Emitido em ${hoje} por ${esc(window.USUARIO_EMAIL || '')}</span></div>
+</body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 
 // ------------------------------------------------------------------ ⑦ Conhecimento (markdown simples → HTML)

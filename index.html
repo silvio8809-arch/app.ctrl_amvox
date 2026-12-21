@@ -99,6 +99,8 @@ input:focus{outline:2px solid var(--accent)}
   <div class="secao"><h2>Preço e margem</h2><div class="apps">
     <a class="appc" data-app="precos" href="tabelas.html"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span>
       <span class="tx"><h3>Tabelas de Preço 2026</h3><p>Preços por SKU e tabela, simulador Suframa e auditoria.</p></span><span class="seta">→</span></a>
+    <a class="appc" data-app="precos" href="preco_liquido.html"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16l8-8"/><circle cx="9" cy="9" r="1.2"/><circle cx="15" cy="15" r="1.2"/></svg></span>
+      <span class="tx"><h3>Preço Líquido — Reforma</h3><p>Preço 2026 × 2027–2033, tributos do ano, contraproposta e verbas.</p></span><span class="seta">→</span></a>
     <a class="appc" data-app="precos" data-app2="custos" href="custos.html"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l2 4h14l2-4"/><path d="M5 17V9h14v8"/><path d="M9 9V5h6v4"/><path d="M12 5V2"/></svg></span>
       <span class="tx"><h3>Custo de Aquisição 2025×2026</h3><p>Custo e preço por modelo e frete real × projetado.</p></span><span class="seta">→</span></a>
     <a class="appc" data-app="precos" href="curva.html"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg></span>
@@ -162,8 +164,8 @@ async function mostraHub(session){
       const cardCustos = document.querySelector('a.appc[href="custos.html"]');               /* gestor de custos mantém o cartão (16/11/2026) */
       if (cardCustos) cardCustos.style.display='none';
     }
-    if (papel === 'REPRESENTANTE'){   /* 05/11/2026: representante usa SÓ o Simulador (cartão Tabelas de Preço) */
-      document.querySelectorAll('a.appc').forEach(a => { if (a.getAttribute('href') !== 'tabelas.html') a.style.display = 'none'; });
+    if (papel === 'REPRESENTANTE'){   /* 05/11/2026: representante usa SÓ o Simulador (cartão Tabelas de Preço) — 21/12/2026: + Preço Líquido (E2) */
+      document.querySelectorAll('a.appc').forEach(a => { if (!['tabelas.html', 'preco_liquido.html'].includes(a.getAttribute('href'))) a.style.display = 'none'; });
     }
     /* cartão Representantes: só para quem pode cadastrar (gerentes e comercial ADM — migração 040, 05/11/2026) */
     const cRep = document.querySelector('a.appc[data-cadrep]');
