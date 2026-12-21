@@ -16,6 +16,9 @@
      'preco_liquido_rep' (sem custo, sem volumes de verbas, Conhecimento sem as partes internas — política app_bloco_rep, 039).
      Margem: mesma regra de visão do app de Tabelas (ADM e GERENTE veem; demais não). Margem nunca sai em arquivo:
      o PDF COMERCIAL leva só preço líquido, tributos do ano e custo do cliente.
+     E3 (21/12/2026): "✓ Aprovar simulação" (ADM/GERENTE → pl_sim_aprovada, foto imutável) e aba ⑧ "Tabela em lote e aprovadas"
+     (todos os SKUs num perfil/UF/ano; PDF e Excel sem custo e sem margem; só ADM aprova a tabela → pl_tabela_aprovada, que todos
+     com 'precos' leem). Migração db/app_precos/074. As listas de aprovadas só são lidas ao abrir a aba ⑧ (e no botão Atualizar).
      Tráfego: 1 leitura ao abrir (~12 KB comprimidos); sem recarga por relógio. */
   :root{
     --ink:#17181A; --muted:#6B7076; --line:#E6E5E2; --ground:#F7F6F4; --panel:#FFFFFF;
@@ -121,6 +124,16 @@ tr.pctl td{font-style:italic;color:#555}
   .pdfbar button.pri{background:var(--ink);border-color:var(--ink);color:#fff}
   .pdfbar #pCli{width:170px}
   .pdfbar .n{font:600 11px var(--sans);color:var(--muted);align-self:center}
+  .pdfbar button.apr{background:var(--ok-bg);border-color:#A6E9C1;color:var(--ok)}
+  .so-adm{} body:not(.adm) .so-adm{display:none!important}
+  .lotebar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px}
+  .lotebar label{display:flex;flex-direction:column;gap:3px;font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .lotebar input,.lotebar select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font:13px var(--body)}
+  .lotebar button{cursor:pointer;border:1px solid var(--line);background:#fff;font:600 12px var(--sans);padding:8px 12px;border-radius:6px}
+  .lotebar button.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .lotebar button.apr{background:var(--ok-bg);border-color:#A6E9C1;color:var(--ok)}
+  table.lote td,table.lote th{font-size:12px;padding:5px 6px} table.lote tr.off td{color:var(--muted)}
+  .linkbtn{cursor:pointer;border:0;background:none;color:var(--accent);font:600 12px var(--sans);padding:0 4px}
 </style></head><body>
 <header>
   <span class="marca">AMV<b>O</b>X</span><h1>Simulador de Preço Líquido — reforma tributária</h1>
@@ -134,6 +147,7 @@ tr.pctl td{font-style:italic;color:#555}
   <button data-t="mc" class="so-mc">⑤ Cascata e MC</button>
   <button data-t="dec">⑥ Decomposição</button>
   <button data-t="conhec">⑦ Conhecimento</button>
+  <button data-t="lote">⑧ Tabela em lote e aprovadas</button>
 </nav>
 <div class="fglobal" id="filtros" hidden>
   <label class="rot">Produto<input type="text" id="fSku" list="lSku" placeholder="Código ou parte do nome" autocomplete="off"></label>
@@ -149,6 +163,7 @@ tr.pctl td{font-style:italic;color:#555}
     <span class="n" id="nPdf"></span>
     <button id="bPdf" class="pri" title="Preço líquido e tributos do ano por produto, sem custo e sem margem">PDF comercial</button>
     <button id="bLimpa" title="Esvazia a lista do PDF">Limpar</button>
+    <button id="bAprova" class="apr so-mc" title="Grava a foto desta simulação (com a contraproposta, se houver pedido na tela ③). Não se altera depois.">✓ Aprovar simulação</button>
   </div>
 </div>
 <main>
@@ -224,6 +239,30 @@ tr.pctl td{font-style:italic;color:#555}
   <section class="tela" id="t-conhec">
     <div class="painel md" id="conhec"></div>
   </section>
+
+  <section class="tela" id="t-lote">
+    <div class="painel">
+      <h2>Tabela de preço líquido em lote <small id="loteSub"></small></h2>
+      <div class="lotebar">
+        <label>Linha<select id="lLinha"><option value="">Todas</option></select></label>
+        <label>Buscar<input type="text" id="lBusca" placeholder="código ou nome" style="width:200px"></label>
+        <button id="lPdf" class="pri" title="Sem custo e sem margem">PDF da tabela</button>
+        <button id="lCsv" title="Excel (CSV) sem custo e sem margem">Excel</button>
+        <button id="lAprova" class="apr so-adm" title="Grava a foto da tabela (todos os SKUs da linha filtrada) — todos com o app de Preços passam a ver">✓ Aprovar tabela</button>
+      </div>
+      <p class="nota">Perfil, UF, ano e desconto vêm do filtro do topo; o preço 2026 de cada SKU é o da tabela 078. Margem só na tela (ADM e Gerentes), nunca no PDF nem no Excel.</p>
+      <div class="rolar" id="tabLote"></div>
+    </div>
+    <div class="painel">
+      <h2>Tabelas aprovadas <small>a vigente de cada perfil · UF · ano; as anteriores ficam no histórico</small> <button class="linkbtn" id="aAtualiza">Atualizar</button></h2>
+      <div class="rolar" id="tabTabAp"><p class="vazio">Abrindo…</p></div>
+      <div id="verTabAp"></div>
+    </div>
+    <div class="painel so-mc">
+      <h2>Simulações aprovadas <small>últimas 100 · Controladoria e Gerentes</small></h2>
+      <div class="rolar" id="tabSimAp"><p class="vazio">Abrindo…</p></div>
+    </div>
+  </section>
 </main>
 <div class="fixos"><button onclick="location.href='index.html'">⇄ Mudar de módulo</button><button onclick="sair()">Sair ↻</button></div>
 
@@ -273,6 +312,7 @@ async function inicia(){
   }
   $('status').remove();
   document.body.classList.toggle('sem-mc', !VE_MC());
+  document.body.classList.toggle('adm', window.PAPEL === 'ADM');
   document.querySelectorAll('.tela').forEach(s => s.hidden = false);
   $('filtros').hidden = false;
   $('baseInfo').innerHTML = 'Base: vendas ' + esc(per(D.meta.periodo)) + ' · App Reforma + app de Preços<br>Gerado em ' + esc(D.meta.gerado_em);
@@ -301,7 +341,16 @@ function montaControles(){
   ['fPreco', 'fDesc', 'fAno', 'cPedido', 'cDef', 'vVpc', 'vVad', 'vReb', 'vBon', 'mFrete', 'mCom', 'mAlvo'].forEach(id => $(id).addEventListener('input', desenha));
   $('abas').onclick = e => { const b = e.target.closest('button'); if (!b) return;
     document.querySelectorAll('#abas button').forEach(x => x.classList.toggle('on', x === b));
-    document.querySelectorAll('.tela').forEach(s => s.classList.toggle('on', s.id === 't-' + b.dataset.t)); scrollTo(0, 0); };
+    document.querySelectorAll('.tela').forEach(s => s.classList.toggle('on', s.id === 't-' + b.dataset.t)); scrollTo(0, 0);
+    if (b.dataset.t === 'lote') { desenhaLote(); if (!AP_LIDO) carregaAprovadas(); } };
+  const linhas = [...new Set(D.skus.map(x => x.l).filter(Boolean))].sort();
+  $('lLinha').innerHTML += linhas.map(l => `<option>${esc(l)}</option>`).join('');
+  ['lLinha', 'lBusca'].forEach(id => $(id).addEventListener('input', desenhaLote));
+  $('lPdf').onclick = () => pdfLote(montaLote(), null);
+  $('lCsv').onclick = csvLote;
+  $('lAprova').onclick = aprovaTabela;
+  $('aAtualiza').onclick = carregaAprovadas;
+  $('bAprova').onclick = aprovaSim;
   $('conhec').innerHTML = md(D.conhecimento || 'Sem conteúdo.');
   $('bAdd').onclick = () => { const o = estado(); LISTA = LISTA.filter(x => !(x.c === SKU.c && x.perfil === o.perfil && x.uf === o.uf && x.ano === o.ano));
     LISTA.push({ c: SKU.c, preco: num('fPreco'), desc: num('fDesc'), perfil: o.perfil, uf: o.uf, ano: o.ano }); guardaLista(); };
@@ -328,6 +377,7 @@ function desenha(){
   if (!D || !SKU) return;
   const o = estado(), s = PLM.simula(D, SKU, o);
   desenhaTrad(o, s); desenhaComp(o, s); desenhaContra(o, s); desenhaVerbas(o, s); if (VE_MC()) desenhaMc(o, s); desenhaDec(o, s); desenhaMat(o, s);
+  if ($('t-lote').classList.contains('on')) desenhaLote();
 }
 const kpi = (t, v, sub, dest) => `<div class="kpi${dest ? ' dest' : ''}"><div class="t">${t}</div><div class="v">${v}</div><div class="s">${sub || ''}</div></div>`;
 
@@ -656,6 +706,149 @@ ol{margin:10px 0 0 16px;padding:0;color:#333;line-height:1.45}li{margin:2px 0}.p
 <div class="pe"><span>Simulador de Preço Líquido AMVOX · base ${esc(D.meta.gerado_em)}</span><span>Emitido em ${hoje} por ${esc(window.USUARIO_EMAIL || '')}</span></div>
 </body></html>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
+
+// ------------------------------------------------------------------ E3 · ✓ Aprovar simulação (ADM/GERENTE → pl_sim_aprovada)
+const PERF_CURTO = { REG: 'Regular', BA: 'Regular BA', SN: 'Simples' };
+const DH = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function aprovaSim(){
+  if (!VE_MC()) return;
+  const o = estado(), s = PLM.simula(D, SKU, o), ped = num('cPedido'), def = $('cDef').value;
+  let nA = s.nA, contra = null;
+  if (ped > 0) { const r = PLM.deMercAno(D, SKU, o, ped, def, o.vTot);
+    nA = PLM.nota(r.mercA, s.z, s.T, s.iA.a, s.temIPI); nA.cli = PLM.custoCliente(nA, o.perfil); contra = { pedido: ped, definicao: def, ...r }; }
+  const x = mcX(o), m = PLM.margem(nA, SKU, x), m26 = PLM.margem(s.n26, SKU, x);
+  const cli = String($('pCli').value || '').trim();
+  const resumo = `${SKU.c} ${SKU.d}\n${cli ? 'Cliente: ' + cli + '\n' : ''}${PLM.PERFIS[o.perfil].nome} · ${o.perfil === 'BA' ? 'BA' : 'UF ' + o.uf} · ${o.ano}\n` +
+    `Preço líquido ${o.ano}: R$ ${R(nA.merc)}${contra ? ' (contraproposta)' : ''} · nota R$ ${R(nA.nf)}` + (m ? ` · MC ${PC(m.mcp)}` : '') +
+    `\n\nObservação (opcional) — OK grava a foto; ela não se altera depois:`;
+  const obs = prompt('Aprovar esta simulação?\n\n' + resumo, '');
+  if (obs === null) return;
+  const foto = { versao: 'E3', bloco: { gerado_em: D.meta.gerado_em, periodo: D.meta.periodo }, entrada: { ...o, preco: num('fPreco'), desc: num('fDesc'), frete: x.frete, comdev: x.comdev },
+    sku: { c: SKU.c, d: SKU.d, l: SKU.l, ncm: SKU.ncm, t: SKU.t, p: SKU.p, cu: SKU.cu }, k: s.k, T26: s.T26, T: s.T, ipi26: s.i26, ipiA: s.iA, z: s.z,
+    n26: s.n26, nA: s.nA, contra, nAprovada: nA, mc26: m26, mc: m };
+  const linha = { sku: SKU.c, descricao: SKU.d, cliente: cli || null, perfil: o.perfil, uf: o.perfil === 'BA' ? 'BA' : o.uf, ano: o.ano,
+    preco26: +num('fPreco').toFixed(4), desconto: +num('fDesc').toFixed(4), definicao: contra ? def : null, pedido: contra ? ped : null,
+    preco_liq: +nA.merc.toFixed(4), nota: +nA.nf.toFixed(4), mc: m ? +m.mcp.toFixed(6) : null, foto, obs: String(obs).trim() || null };
+  const { error } = await SB.from('pl_sim_aprovada').insert(linha);
+  if (error) { alert('Não gravou: ' + error.message); return; }
+  alert('Simulação aprovada e gravada.'); if (AP_LIDO) carregaAprovadas();
+}
+
+// ------------------------------------------------------------------ E3 · ⑧ Tabela em lote (todos os SKUs, um perfil/UF/ano)
+let AP_LIDO = false, TAB_AP = [];
+function montaLote(){
+  const o = estado(), desc = num('fDesc') / 100, lf = $('lLinha').value, bq = String($('lBusca').value || '').trim().toUpperCase(), x = mcX(o);
+  const L = D.skus.filter(k => (!lf || k.l === lf) && (!bq || (k.c + ' ' + k.d).toUpperCase().includes(bq)))
+    .sort((a, b) => String(a.l).localeCompare(String(b.l)) || String(a.d).localeCompare(String(b.d)))
+    .map(k => { const oo = { perfil: o.perfil, uf: o.uf, ano: o.ano, merc26: k.p * (1 - desc) }, s = PLM.simula(D, k, oo);
+      return { k, s, m26: VE_MC() ? PLM.margem(s.n26, k, x) : null, mA: VE_MC() ? PLM.margem(s.nA, k, x) : null }; });
+  return { o, desc, lf, L };
+}
+const linhaSemCusto = ({ k, s }) => [k.c, k.d, k.l || '', k.ncm || '', +s.n26.merc.toFixed(2), +s.n26.nf.toFixed(2), +s.nA.merc.toFixed(2), +s.iA.a.toFixed(4),
+  +s.nA.ipi.toFixed(2), +s.nA.cbs.toFixed(2), +s.nA.ibs.toFixed(2), +s.nA.st.toFixed(2), +s.nA.nf.toFixed(2), +s.n26.cli.toFixed(2), +s.nA.cli.toFixed(2), k.s078 ? 1 : 0];
+function desenhaLote(){
+  if (!D) return;
+  const { o, desc, L } = montaLote(), mc = VE_MC();
+  $('loteSub').textContent = `${PLM.PERFIS[o.perfil].nome} · ${o.perfil === 'BA' ? 'BA' : 'UF ' + o.uf} · ${o.ano}` + (desc ? ` · desconto ${PC(desc)}` : '') + ` · ${L.length} SKUs`;
+  $('tabLote').innerHTML = `<table class="lote"><thead><tr><th>Código</th><th>Produto</th><th>Linha</th><th>NCM</th><th class="n">Preço 2026</th><th class="n">Nota 2026</th>
+    <th class="n">Preço líquido ${o.ano} (a)</th><th class="n">IPI ${o.ano}</th><th class="n">CBS + IBS</th><th class="n">Nota ${o.ano}</th><th class="n">Δ nota</th><th class="n">Custo do cliente</th>` +
+    (mc ? `<th class="n">MC 2026</th><th class="n">MC ${o.ano}</th>` : '') + `</tr></thead><tbody>` +
+    L.map(({ k, s, m26, mA }) => `<tr><td>${esc(k.c)}</td><td>${esc(k.d)}${k.s078 ? ' <span class="tag ac">sem 078</span>' : ''}${s.z.padrao ? ' <span class="tag cz">sem venda</span>' : ''}</td><td>${esc(k.l || '')}</td><td>${fmtNcm(k.ncm)}</td>
+      <td class="n">${R(s.n26.merc)}</td><td class="n">${R(s.n26.nf)}</td><td class="n"><b>${R(s.nA.merc)}</b></td><td class="n">${PC(s.iA.a, 2)}</td><td class="n">${R(s.nA.cbs + s.nA.ibs)}</td>
+      <td class="n">${R(s.nA.nf)}</td><td class="n">${PCS(s.nA.nf / s.n26.nf - 1)}</td><td class="n">${R(s.nA.cli)}</td>` +
+      (mc ? `<td class="n">${m26 ? PC(m26.mcp) : '–'}</td><td class="n">${mA ? PC(mA.mcp) : '–'}</td>` : '') + '</tr>').join('') + '</tbody></table>';
+}
+function csvLote(){
+  const { o, desc, L } = montaLote(), n = v => String(v).replace('.', ',');
+  const cab = ['Código', 'Produto', 'Linha', 'NCM', 'Preço 2026', 'Nota 2026', `Preço líquido ${o.ano}`, `IPI ${o.ano} %`, 'IPI R$', 'CBS', 'IBS', 'ICMS-ST', `Nota ${o.ano}`, 'Custo do cliente 2026', `Custo do cliente ${o.ano}`, 'Sem 078'];
+  const lin = L.map(linhaSemCusto).map(r => r.map((v, i) => i === 7 ? n((v * 100).toFixed(2)) : typeof v === 'number' ? n(v) : '"' + String(v).replace(/"/g, '""') + '"').join(';'));
+  const txt = '\ufeff' + `"Preço líquido — ${PLM.PERFIS[o.perfil].nome} · ${o.perfil === 'BA' ? 'BA' : 'UF ' + o.uf} · ${o.ano}${desc ? ' · desconto ' + PC(desc) : ''} · base ${D.meta.gerado_em}"\n` + cab.join(';') + '\n' + lin.join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+  a.download = `PRECO_LIQUIDO_${o.perfil}_${o.perfil === 'BA' ? 'BA' : o.uf}_${o.ano}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+/* PDF da tabela (lote atual ou tabela aprovada) — SEM custo e SEM margem */
+function pdfLote(lote, ap){
+  const linhas = ap ? ap.linhas : lote.L.map(linhaSemCusto);
+  const perfil = ap ? ap.perfil : lote.o.perfil, uf = ap ? ap.uf : lote.o.uf, ano = ap ? ap.ano : lote.o.ano, desc = ap ? +ap.desconto / 100 : lote.desc;
+  const T = ap && ap.base && ap.base.T ? ap.base.T : PLM.taxas(D, ano), temST = linhas.some(r => r[11]);
+  const hoje = new Date().toLocaleDateString('pt-BR');
+  const tit = `Tabela de preço líquido ${ano} — ${PERF_CURTO[perfil]} ${perfil === 'BA' ? 'BA' : uf}` + (desc ? ` · desconto ${PC(desc)}` : '');
+  const sub = ap ? `Aprovada em ${DH(ap.aprovado_em)} por ${esc(ap.aprovado_por)}${ap.vigente ? '' : ' · SUBSTITUÍDA'}` : 'Simulação (não aprovada)';
+  const corpo = linhas.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${fmtNcm(r[3])}</td><td class="n">${R(r[4])}</td><td class="n">${R(r[5])}</td>
+    <td class="n dest"><b>${R(r[6])}</b></td><td class="n">${R(r[8])}<br><small>${PC(r[7], 2)}</small></td><td class="n">${R(r[9])}</td><td class="n">${R(r[10])}</td>${temST ? `<td class="n">${R(r[11])}</td>` : ''}
+    <td class="n"><b>${R(r[12])}</b></td><td class="n">${PCS(r[12] / r[5] - 1)}</td><td class="n">${R(r[14])}</td></tr>`).join('');
+  const notas = ['(a) Preço líquido = valor da mercadoria na nota, sem os tributos cobrados por fora (CBS, IBS, IPI e ICMS-ST). O ICMS continua por dentro do preço enquanto existir (até 2032).',
+    `Preço 2026 = tabela 078${desc ? ' com o desconto indicado' : ''}. Preço de ${ano} = mesma venda de 2026 sem o PIS/COFINS que vinha embutido (não é "tirar 9,25%": o PIS/COFINS da AMVOX já é calculado sem o ICMS).`,
+    `CBS ${PC(T.cbs, 2)} e IBS ${PC(T.ibs, 2)} por fora, sobre a mercadoria sem o ICMS (LC 214/2025). Custo do cliente = nota menos os créditos do perfil (${PLM.PERFIS[perfil].nome}).`,
+    'IPI a partir de 2027: lista preliminar da Receita Federal (consulta pública de 01/12/2026), sujeita à lista definitiva.',
+    'Valores por unidade, em R$. Referência para a negociação: prazos, verbas e condições seguem a política comercial vigente.'];
+  const w = window.open('', '_blank'); if (!w) { alert('O navegador bloqueou a janela do PDF. Libere pop-ups para este site.'); return; }
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>TABELA_PRECO_LIQUIDO_${perfil}_${perfil === 'BA' ? 'BA' : uf}_${ano}_${hoje.replace(/\//g, '-')}</title>
+<style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:9.5px -apple-system,'Segoe UI',Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #C00000;padding-bottom:6px;margin-bottom:6px}
+.marca{font:800 20px Arial,sans-serif;letter-spacing:.06em}.marca b{color:#C00000}h1{font:700 14px Arial,sans-serif;margin:0}.sub{color:#555;margin-top:2px}
+table{width:100%;border-collapse:collapse}thead{display:table-header-group}th{background:#111;color:#fff;font-weight:600;padding:4px;text-align:left;vertical-align:bottom}th.dest{background:#C00000}
+td{padding:3px 4px;border-bottom:1px solid #D9D9D9;vertical-align:top}td small{color:#888}td.dest{background:#FBEAEA}.n{text-align:right;white-space:nowrap}tr{break-inside:avoid}
+ol{margin:8px 0 0 16px;padding:0;color:#333;line-height:1.4}.pe{margin-top:6px;color:#777;font-size:9px;display:flex;justify-content:space-between}</style></head><body>
+<div class="top"><div class="marca">AMV<b>O</b>X</div><div style="text-align:right"><h1>${esc(tit)}</h1><div class="sub">${sub} · ${linhas.length} produtos · comparado com a mesma venda em 2026</div></div></div>
+<table><thead><tr><th>Código</th><th>Produto</th><th>NCM</th><th class="n">Preço 2026</th><th class="n">Nota 2026</th><th class="n dest">Preço líquido ${ano} (a)</th><th class="n">IPI</th><th class="n">CBS</th><th class="n">IBS</th>${temST ? '<th class="n">ICMS-ST</th>' : ''}<th class="n">Nota ${ano}</th><th class="n">Δ nota</th><th class="n">Custo do cliente ${ano}</th></tr></thead>
+<tbody>${corpo}</tbody></table><ol>${notas.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+<div class="pe"><span>Simulador de Preço Líquido AMVOX · base ${esc(ap && ap.base ? ap.base.gerado_em : D.meta.gerado_em)}</span><span>Emitido em ${hoje} por ${esc(window.USUARIO_EMAIL || '')}</span></div></body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
+async function aprovaTabela(){
+  if (window.PAPEL !== 'ADM') return;
+  const lote = montaLote(), { o, desc, L } = lote;
+  if (!L.length) { alert('Nenhum SKU na tabela.'); return; }
+  const nome = `Tabela 078 · ${PERF_CURTO[o.perfil]} ${o.perfil === 'BA' ? 'BA' : o.uf} · ${o.ano}` + (desc ? ` · desconto ${PC(desc)}` : '') + (lote.lf ? ` · ${lote.lf}` : '');
+  const obs = prompt(`Aprovar a tabela?\n\n${nome}\n${L.length} SKUs. Todos com o app de Preços (inclusive representantes) passam a ver; a tabela vigente anterior deste perfil · UF · ano vai para o histórico.\n\nObservação (opcional):`, '');
+  if (obs === null) return;
+  const linha = { nome, perfil: o.perfil, uf: o.perfil === 'BA' ? 'BA' : o.uf, ano: o.ano, desconto: +(desc * 100).toFixed(4), qtd: L.length,
+    linhas: L.map(linhaSemCusto), base: { gerado_em: D.meta.gerado_em, periodo: D.meta.periodo, T: PLM.taxas(D, o.ano), linha: lote.lf || null }, obs: String(obs).trim() || null };
+  const { error } = await SB.from('pl_tabela_aprovada').insert(linha);
+  if (error) { alert('Não gravou: ' + error.message); return; }
+  alert('Tabela aprovada e gravada.'); carregaAprovadas();
+}
+async function carregaAprovadas(){
+  AP_LIDO = true;
+  const { data: t, error: e1 } = await SB.from('pl_tabela_aprovada').select('id,nome,perfil,uf,ano,desconto,qtd,obs,vigente,aprovado_por,aprovado_em').order('aprovado_em', { ascending: false }).limit(60);
+  TAB_AP = t || [];
+  $('tabTabAp').innerHTML = e1 ? `<p class="vazio">Não foi possível ler as tabelas aprovadas (${esc(e1.message)}).</p>` : !TAB_AP.length ? '<p class="vazio">Nenhuma tabela aprovada ainda.</p>' :
+    `<table><thead><tr><th>Tabela</th><th class="n">SKUs</th><th>Situação</th><th>Aprovada</th><th>Obs.</th><th></th></tr></thead><tbody>` +
+    TAB_AP.map(r => `<tr class="${r.vigente ? '' : 'off'}"><td>${esc(r.nome)}</td><td class="n">${r.qtd}</td><td>${r.vigente ? '<span class="tag ok">vigente</span>' : '<span class="tag cz">histórico</span>'}</td>
+      <td>${DH(r.aprovado_em)} · ${esc(r.aprovado_por)}</td><td>${esc(r.obs || '')}</td><td style="white-space:nowrap"><button class="linkbtn" data-ver="${r.id}">Ver</button><button class="linkbtn" data-pdf="${r.id}">PDF</button>` +
+      (r.vigente && window.PAPEL === 'ADM' ? `<button class="linkbtn" data-ret="${r.id}">Retirar</button>` : '') + '</td></tr>').join('') + '</tbody></table>';
+  $('tabTabAp').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    const id = +(b.dataset.ver || b.dataset.pdf || b.dataset.ret), r = TAB_AP.find(x => x.id === id); if (!r) return;
+    if (b.dataset.ret) { if (!confirm(`Retirar de vigência: ${r.nome}?`)) return;
+      const { error } = await SB.from('pl_tabela_aprovada').update({ vigente: false }).eq('id', id); if (error) alert('Não gravou: ' + error.message); carregaAprovadas(); return; }
+    const { data, error } = await SB.from('pl_tabela_aprovada').select('linhas,base').eq('id', id).maybeSingle();
+    if (error || !data) { alert('Não foi possível abrir a tabela.'); return; }
+    const ap = { ...r, ...data };
+    if (b.dataset.pdf) { pdfLote(null, ap); return; }
+    $('verTabAp').innerHTML = `<h2 style="margin-top:14px">${esc(r.nome)} <small>${r.vigente ? 'vigente' : 'histórico'} · aprovada em ${DH(r.aprovado_em)} por ${esc(r.aprovado_por)}</small> <button class="linkbtn" id="fechaTabAp">Fechar</button></h2>
+      <div class="rolar"><table class="lote"><thead><tr><th>Código</th><th>Produto</th><th>NCM</th><th class="n">Preço 2026</th><th class="n">Nota 2026</th><th class="n">Preço líquido ${r.ano}</th><th class="n">IPI</th><th class="n">CBS + IBS</th><th class="n">Nota ${r.ano}</th><th class="n">Custo do cliente</th></tr></thead><tbody>` +
+      ap.linhas.map(x => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${fmtNcm(x[3])}</td><td class="n">${R(x[4])}</td><td class="n">${R(x[5])}</td><td class="n"><b>${R(x[6])}</b></td><td class="n">${PC(x[7], 2)}</td><td class="n">${R(x[9] + x[10])}</td><td class="n">${R(x[12])}</td><td class="n">${R(x[14])}</td></tr>`).join('') + '</tbody></table></div>';
+    $('fechaTabAp').onclick = () => { $('verTabAp').innerHTML = ''; }; };
+  if (!VE_MC()) return;
+  const { data: s, error: e2 } = await SB.from('pl_sim_aprovada').select('id,sku,descricao,cliente,perfil,uf,ano,preco26,desconto,definicao,pedido,preco_liq,nota,mc,obs,vigente,aprovado_por,aprovado_em').order('aprovado_em', { ascending: false }).limit(100);
+  const SIM = s || [];
+  $('tabSimAp').innerHTML = e2 ? `<p class="vazio">Não foi possível ler as simulações aprovadas (${esc(e2.message)}).</p>` : !SIM.length ? '<p class="vazio">Nenhuma simulação aprovada ainda.</p>' :
+    `<table><thead><tr><th>Produto</th><th>Cliente</th><th>Perfil · UF · ano</th><th class="n">Preço 2026</th><th class="n">Preço líquido</th><th class="n">Nota</th><th class="n">MC</th><th>Situação</th><th>Aprovada</th><th>Obs.</th><th></th></tr></thead><tbody>` +
+    SIM.map(r => `<tr class="${r.vigente ? '' : 'off'}"><td>${esc(r.sku)} ${esc(r.descricao || '')}</td><td>${esc(r.cliente || '–')}</td><td>${PERF_CURTO[r.perfil]} · ${esc(r.uf)} · ${r.ano}</td>
+      <td class="n">${R(+r.preco26 * (1 - r.desconto / 100))}</td><td class="n"><b>${R(+r.preco_liq)}</b>${r.pedido ? `<br><small>pedido (${r.definicao}) ${R(+r.pedido)}</small>` : ''}</td><td class="n">${R(+r.nota)}</td><td class="n">${r.mc != null ? PC(+r.mc) : '–'}</td>
+      <td>${r.vigente ? '<span class="tag ok">vigente</span>' : '<span class="tag cz">histórico</span>'}</td><td>${DH(r.aprovado_em)} · ${esc(r.aprovado_por)}</td><td>${esc(r.obs || '')}</td>
+      <td style="white-space:nowrap"><button class="linkbtn" data-abre="${r.id}">Abrir</button>` +
+      (r.vigente && (window.PAPEL === 'ADM' || r.aprovado_por === window.USUARIO_EMAIL) ? `<button class="linkbtn" data-ret="${r.id}">Retirar</button>` : '') + '</td></tr>').join('') + '</tbody></table>';
+  $('tabSimAp').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    const id = +(b.dataset.abre || b.dataset.ret), r = SIM.find(x => x.id === id); if (!r) return;
+    if (b.dataset.ret) { if (!confirm(`Retirar de vigência a simulação de ${r.sku}${r.cliente ? ' · ' + r.cliente : ''}?`)) return;
+      const { error } = await SB.from('pl_sim_aprovada').update({ vigente: false }).eq('id', id); if (error) alert('Não gravou: ' + error.message); carregaAprovadas(); return; }
+    const k = IDX[r.sku]; if (!k) { alert('SKU fora da base atual do simulador.'); return; }
+    escolhe(k); $('fPreco').value = (+r.preco26).toFixed(2); $('fDesc').value = +r.desconto; $('fPerfil').value = r.perfil; $('fUf').value = r.uf; $('fAno').value = String(r.ano);
+    $('pCli').value = r.cliente || ''; $('cPedido').value = r.pedido ? (+r.pedido).toFixed(2) : ''; if (r.definicao) $('cDef').value = r.definicao;
+    ajustaFrete(); desenha(); document.querySelector('#abas button[data-t="' + (r.pedido ? 'contra' : 'trad') + '"]').click(); };
 }
 
 // ------------------------------------------------------------------ ⑦ Conhecimento (markdown simples → HTML)
