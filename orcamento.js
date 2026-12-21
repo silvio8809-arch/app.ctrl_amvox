@@ -370,8 +370,8 @@ TELAS.inicio = () => {
   ${cabecalho('Painel executivo — Orçamento 2027', `Cenário de receita <b>${esc(D.meta.cenario)}</b> · ${esc(D.meta.versao)} · ${m == null ? 'ano 2027' : 'mês ' + mesTxt(m)}. Clique num cartão para abrir a tela correspondente.`)}
   <section class="kpis">
     <button class="kpi" data-ir="dre"><div class="lab">Faturamento ${m == null ? '2027' : mesTxt(m)}</div><div class="val">${rsC(fv)}</div><div class="meta">${m == null ? `Base 2026 ${rsC(fat.base)} · <span class="${cd(fat.orc - fat.base)}">${pc(div(fat.orc - fat.base, fat.base))}</span><br>Plano TCP ${rsC(fat.tcp)}` : `acumulado jan–${MESES[m]}: ${rsC(soma(fat.m.slice(0, m + 1)))}`}</div></button>
-    <button class="kpi k2" data-ir="dre"><div class="lab">EBITDA recorrente</div><div class="val ${ev < 0 ? 'down' : 'up'}">${rsC(ev)}</div><div class="meta">margem ${pc(div(ev, fv))}${m == null ? ` · base 2026 ${rsC(ebitda.base)}<br>Plano TCP ${rsC(ebitda.tcp)}` : ''}</div></button>
-    <button class="kpi k3" data-ir="dre"><div class="lab">Lucro líquido</div><div class="val ${lv < 0 ? 'down' : 'up'}">${rsC(lv)}</div><div class="meta">margem ${pc(div(lv, fv))}${m == null ? ` · base 2026 ${rsC(ll.base)}<br>Plano TCP ${rsC(ll.tcp)}` : ''}</div></button>
+    <button class="kpi k2" data-ir="dre"><div class="lab">EBITDA recorrente</div><div class="val ${ev < 0 ? 'down' : 'up'}">${rsC(ev)}</div><div class="meta">margem ${pc(div(ev, val(rl)))} RL${m == null ? ` · base 2026 ${rsC(ebitda.base)}<br>Plano TCP ${rsC(ebitda.tcp)}` : ''}</div></button>
+    <button class="kpi k3" data-ir="dre"><div class="lab">Lucro líquido</div><div class="val ${lv < 0 ? 'down' : 'up'}">${rsC(lv)}</div><div class="meta">margem ${pc(div(lv, val(rl)))} RL${m == null ? ` · base 2026 ${rsC(ll.base)}<br>Plano TCP ${rsC(ll.tcp)}` : ''}</div></button>
     <button class="kpi k4" data-ir="caixa"><div class="lab">Saldo de caixa ${m == null ? 'dez/27' : 'fim de ' + mesTxt(m)}</div><div class="val ${caixaV < 0 ? 'down' : ''}">${rsC(caixaV)}</div><div class="meta">inicial 01/01/27 ${rsC(si.m[0])}<br>mínimo ${rsC(D.caixa.saldo_min)} em ${esc(D.caixa.mes_min)}</div></button>
   </section>
   <section class="row2">
@@ -417,7 +417,7 @@ POS.inicio2 = null;
 
 /* ---------------------------------------------------------------- DRE 2027 */
 TELAS.dre = () => {
-  const modo = est.f.dreModo || 'anual', fat = dreLinha('Faturamento'), m = est.per === 'ano' ? null : +est.per;
+  const modo = est.f.dreModo || 'anual', fat = dreLinha('(=) Receita Líquida'), m = est.per === 'ano' ? null : +est.per;   // 21/12/2026 (Silvio): % vertical SEMPRE s/ RECEITA LÍQUIDA (padrão TCP)
   const corpo = D.dre.linhas.map(l => {
     const p = l.t === 'p', v = x => p ? `<td class="n">${pc(x)}</td>` : tdN(x);
     if (modo === 'anual') {
@@ -429,8 +429,8 @@ TELAS.dre = () => {
     return `<tr class="${l.t}"><td class="fx"><div class="lbl">${esc(l.l)}</div></td>${l.m.map((x, i) => p ? `<td class="n ${i === m ? 'hl' : ''}">${pc(x)}</td>` : tdN(x, { cls: i === m ? 'hl' : '' })).join('')}${v(l.orc)}${p ? '<td></td>' : tdP(div(l.orc, fat.orc))}</tr>`;
   }).join('');
   const cab = modo === 'anual'
-    ? `<th class="fx">Linha</th><th class="n">Base 2026</th><th class="n">% fat.</th><th class="n">Orçado 2027</th><th class="n">% fat.</th><th class="n">Δ R$</th><th class="n">Δ %</th><th class="n">Plano TCP 2027</th><th class="n">% fat.</th><th class="n">Δ orçado × TCP</th>`
-    : `<th class="fx">Linha</th>${MESES.map((x, i) => `<th class="n ${i === m ? 'hl' : ''}">${x}/27</th>`).join('')}<th class="n">Total 2027</th><th class="n">% fat.</th>`;
+    ? `<th class="fx">Linha</th><th class="n">Base 2026</th><th class="n">% RL</th><th class="n">Orçado 2027</th><th class="n">% RL</th><th class="n">Δ R$</th><th class="n">Δ %</th><th class="n">Plano TCP 2027</th><th class="n">% RL</th><th class="n">Δ orçado × TCP</th>`
+    : `<th class="fx">Linha</th>${MESES.map((x, i) => `<th class="n ${i === m ? 'hl' : ''}">${x}/27</th>`).join('')}<th class="n">Total 2027</th><th class="n">% RL</th>`;
   const comp = D.dre.composicao, ct = comp[3] ? comp[3][1] : soma(comp.slice(0, 3), c => c[1]);
   return `${cabecalho('DRE projetada 2027', esc(D.dre.nota), chips('dreModo', [{ v: 'anual', t: 'Anual × base × TCP' }, { v: 'mensal', t: 'Mês a mês' }], modo))}
   <div class="legend"><i><b>Base 2026</b> = realizado jul–out/26 anualizado</i><i><b>Δ</b> verde = melhora o resultado · vermelho = piora</i><i>Valores em ${uniTxt()} · despesa negativa</i></div>

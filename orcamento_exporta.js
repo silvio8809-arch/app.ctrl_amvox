@@ -376,16 +376,16 @@ const expMesesCols = () => MESES.map(x => ({ t: x + '/27', tipo: 'n', w: 13 }));
 const expRot = l => (typeof rotuloDRE === 'function' ? rotuloDRE(l.l) : l.l);
 
 function expModeloDRE() {
-  const L = D.dre.linhas, fat = dreLinha('Faturamento');
+  const L = D.dre.linhas, fat = dreLinha('(=) Receita Líquida');      // 21/12/2026: % vertical s/ RECEITA LÍQUIDA (padrão TCP)
   const rot = l => (l.t === 'd' ? '    ' : '') + expRot(l), e = l => ({ t: 't', s: 's', p: 'p' }[l.t] || '');
   const anual = { nome: 'DRE anual', titulo: 'DRE 2027 — anual × base 2026 × plano TCP', cong: 1, w0: 74, novaPagina: false,
     nota: 'Base 2026 = realizado jul–out/26 anualizado · despesa negativa · Δ = orçado − base (e orçado − plano TCP)',
-    cols: [{ t: 'Linha', tipo: 't', w: 52 }, { t: 'Base 2026', tipo: 'n' }, { t: '% fat.', tipo: 'p' }, { t: 'Orçado 2027', tipo: 'n' }, { t: '% fat.', tipo: 'p' }, { t: 'Δ R$', tipo: 'n' },
-      { t: 'Δ %', tipo: 'p' }, { t: 'Plano TCP 2027', tipo: 'n' }, { t: '% fat.', tipo: 'p' }, { t: 'Δ orçado × TCP', tipo: 'n' }],
+    cols: [{ t: 'Linha', tipo: 't', w: 52 }, { t: 'Base 2026', tipo: 'n' }, { t: '% RL', tipo: 'p' }, { t: 'Orçado 2027', tipo: 'n' }, { t: '% RL', tipo: 'p' }, { t: 'Δ R$', tipo: 'n' },
+      { t: 'Δ %', tipo: 'p' }, { t: 'Plano TCP 2027', tipo: 'n' }, { t: '% RL', tipo: 'p' }, { t: 'Δ orçado × TCP', tipo: 'n' }],
     linhas: L.map(l => l.t === 'p' ? { e: 'p', c: [rot(l), l.base, null, l.orc, null, null, null, l.tcp, null, null] }
       : { e: e(l), c: [rot(l), l.base, div(l.base, fat.base), l.orc, div(l.orc, fat.orc), l.orc - l.base, div(l.orc - l.base, Math.abs(l.base)), l.tcp, div(l.tcp, fat.tcp), l.orc - l.tcp] }) };
-  const mensal = { nome: 'DRE mensal', titulo: 'DRE 2027 — mês a mês', cong: 1, w0: 58, novaPagina: true, nota: 'Despesa negativa · % fat. = total do ano ÷ faturamento',
-    cols: [{ t: 'Linha', tipo: 't', w: 52 }, ...expMesesCols(), { t: 'Total 2027', tipo: 'n' }, { t: '% fat.', tipo: 'p' }],
+  const mensal = { nome: 'DRE mensal', titulo: 'DRE 2027 — mês a mês', cong: 1, w0: 58, novaPagina: true, nota: 'Despesa negativa · % RL = total do ano ÷ receita líquida',
+    cols: [{ t: 'Linha', tipo: 't', w: 52 }, ...expMesesCols(), { t: 'Total 2027', tipo: 'n' }, { t: '% RL', tipo: 'p' }],
     linhas: L.map(l => ({ e: e(l), c: [rot(l), ...l.m, l.orc, l.t === 'p' ? null : div(l.orc, fat.orc)] })) };
   const comp = D.dre.composicao || [], ct = comp[3] ? comp[3][1] : soma(comp.slice(0, 3), c => c[1]);
   const composicao = { nome: 'Composição', titulo: 'Composição das despesas projetadas 2027 pela decisão por linha', cong: 0, w0: 150,
