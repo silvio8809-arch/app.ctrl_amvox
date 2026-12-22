@@ -472,7 +472,7 @@ TELAS.caixa = () => {
   }).join('');
   return `${cabecalho('Fluxo de caixa projetado 2027 — método direto', esc(D.caixa.nota))}
   <section class="kpis">
-    <div class="kpi k5"><div class="lab">Saldo inicial 01/01/2027</div><div class="val">${rsC(si.m[0])}</div><div class="meta">projetado: média jul–out/26 ± nov–dez/26</div></div>
+    <div class="kpi k5"><div class="lab">Saldo inicial 01/01/2027</div><div class="val">${rsC(si.m[0])}</div><div class="meta">${/MENOR entre/.test(JSON.stringify((D.premissas || {}).caixa || '')) ? 'projetado: o menor entre o banco do dia e a média jul–out/26 ± o que falta até 31/12/26' : 'projetado: média jul–out/26 ± nov–dez/26'}</div></div>
     <div class="kpi ${fco.tot < 0 ? '' : 'k4'}"><div class="lab">Fluxo operacional 2027</div><div class="val ${fco.tot < 0 ? 'down' : 'up'}">${rsC(fco.tot)}</div><div class="meta">geração total ${rsC(ger.tot)}</div></div>
     <div class="kpi k2"><div class="lab">Saldo final dez/27</div><div class="val ${sf.m[11] < 0 ? 'down' : ''}">${rsC(sf.m[11])}</div><div class="meta">${m == null ? '' : 'fim de ' + mesTxt(m) + ': ' + rsC(sf.m[m])}</div></div>
     <div class="kpi k3"><div class="lab">Saldo mínimo do ano</div><div class="val ${D.caixa.saldo_min < 0 ? 'down' : ''}">${rsC(D.caixa.saldo_min)}</div><div class="meta">em ${esc(D.caixa.mes_min)}</div></div>
