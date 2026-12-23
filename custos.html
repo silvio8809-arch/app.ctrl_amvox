@@ -755,7 +755,7 @@ details.simparams .inner{padding:2px 18px 16px}
 
 <script type="text/plain" data-pos-dados>
 "use strict";
-const VERSAO = "v0.39 · refresh 23/12/2026";
+const VERSAO = "v0.40 · refresh 23/12/2026";
 document.getElementById("versao").textContent = VERSAO;
 /* ===== perfil: vem do LOGIN (window.PAPEL); código fixo removido em 06/10/2026 =====
    16/11/2026: terceiro nível — GESTOR DE CUSTOS (aplicativo 'custos' no cadastro do usuário):
@@ -975,11 +975,17 @@ const SIM = {i:0, qty:null, price:null, ipi:null, vpcOn:false, dmaq:"25", dmaqCu
    ANTES de calcular. Nada mudou de lugar: a régua continua sendo a fonte; o objeto abaixo é só a reserva de quando
    a foto não vier. Alterou na régua → próxima rodada publica → a tela acompanha sem republicar código. */
 const REGUA_PADRAO = {carga:15, dev:3, comis:3, mod:1, bonif:0, royalty:3,
-  freteUF:{AC:18,AL:3.6,AM:15,AP:12,BA:2.6,CE:6.36,DF:6.5,ES:3.22,GO:7.5,MA:8.55,MG:4.04,MS:11.5,MT:11,PA:11,
-           PB:4.31,PE:3.7,PI:6.58,PR:9.04,RJ:4.5,RN:5.84,RO:12.28,RR:18,RS:9.5,SC:9.35,SE:3,SP:4.6,TO:13.73},
+  freteUF:{AC:18,AL:3.6,AM:15,AP:12,BA:2.6,CE:6.36,DF:6.5,ES:4.8,GO:7.5,MA:8.55,MG:4.04,MS:8,MT:11,PA:11,
+           PB:4.8,PE:3.7,PI:6.58,PR:9.04,RJ:4.5,RN:5.84,RO:12.28,RR:15,RS:9.5,SC:9.35,SE:3.5,SP:5,TO:8},
   fonte:"reserva embutida na publicação", data:null};
 const RG = (typeof REGUA !== "undefined" && REGUA) ? Object.assign({}, REGUA_PADRAO, REGUA) : REGUA_PADRAO;
 const freteUFpad = () => { const u = ufAtual(); return (RG.freteUF && RG.freteUF[u] != null) ? RG.freteUF[u] : 0; };
+/* v0.40 (23/12/2026): rodapé "frete médio por região" = média simples das UFs da régua do dia (SZ4), igual ao guia de bolso.
+   A foto da aprovação guarda o seu texto (frete_reg); foto sem ele = aprovada quando o texto era fixo. */
+const REGIOES_UF = {"Norte":"AC AM AP PA RO RR TO", "Nordeste":"AL BA CE MA PB PE PI RN SE", "Centro-Oeste":"DF GO MS MT", "Sudeste":"ES MG RJ SP", "Sul":"PR RS SC"};
+const FRETE_REG_ANT = "Norte 14,3%   |   Nordeste 5,0%   |   Centro-Oeste 9,1%   |   Sudeste 4,1%   |   Sul 9,3%";
+const freteRegiaoTxt = () => Object.entries(REGIOES_UF).map(([r, ufs]) => { const v = ufs.split(" ").map(u => RG.freteUF[u]);
+  return `${r} ${(Math.round(v.reduce((a,b)=>a+b, 0)/v.length*1e4)/1e4).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})}%`; }).join("   |   ");
 const vCarga = () => SIM.carga ?? RG.carga, vDev = () => SIM.dev ?? RG.dev, vComis = () => SIM.comis ?? RG.comis,
       vMod = () => SIM.mod ?? RG.mod, vBonif = () => SIM.bonif ?? RG.bonif, vFrete = () => SIM.frete ?? freteUFpad();
 /* o que o usuário tirou do padrão da régua (alimenta o aviso de divergência) */
@@ -1819,7 +1825,7 @@ async function gerarPdfComercial(){
     }
     /* rodapé: frete médio por região + data (igual ao guia) */
     doc.setFont("helvetica","bold"); doc.setFontSize(6.8); doc.setTextColor(0);
-    doc.text(pdfT("FRETE MÉDIO POR REGIÃO:   Norte 14,3%   |   Nordeste 5,0%   |   Centro-Oeste 9,1%   |   Sudeste 4,1%   |   Sul 9,3%"), M, H-M+2);
+    doc.text(pdfT("FRETE MÉDIO POR REGIÃO:   " + (PDF_APROV ? PDF_APROV.freteReg : freteRegiaoTxt())), M, H-M+2);
     doc.setTextColor(215,25,32); doc.setFontSize(6.4);
     doc.text(pdfT(`gerado ${agora.toLocaleDateString("pt-BR")}`), W-M, H-M+2, {align:"right"});   /* rodapé original (Silvio 12/11/2026) */
     doc.save(`Proposta_preco_${nomeArqC(s.sku.replace(/\s*†$/,""))}_${agora.toISOString().slice(0,10)}.pdf`);
@@ -1851,7 +1857,7 @@ document.getElementById("ap-ok").addEventListener("click", async ()=>{
   const foto = {versao: VERSAO, versao_calc: foraArv(s) ? "fora_arvore_v035" : "dre_tcp_v1",
     mc_guia: +d.mcGuia.toFixed(6), mc_dre: +d.mcPct.toFixed(6), ebitda_dre: +d.ebPct.toFixed(6),
     regua: {carga: vCarga(), dev: vDev(), comis: vComis(), frete: vFrete(), mod: vMod(), bonif: vBonif(), fonte: RG.fonte || null, data: RG.data || null},
-    fora_da_regua: foraDaRegua(), sku_nome: s.sku, cod_venda: cv_ || null, cod_eic: ce || null, uf: ufAtual(), linha: s.linha || "AUDIO", fora: foraArv(s),
+    fora_da_regua: foraDaRegua(), frete_reg: freteRegiaoTxt(), sku_nome: s.sku, cod_venda: cv_ || null, cod_eic: ce || null, uf: ufAtual(), linha: s.linha || "AUDIO", fora: foraArv(s),
     P: {...P}, SIM: {...pick(SIM), icms: icmsAtual(), ipi: SIM.ipi ?? ipiPad()},
     s: {q: d.q, usd: d.usd, frete: d.f, adic: s.adic ?? null, ii: iiS(s), prem: s.prem || null, cad: !!s.cad, cod: s.cod || null, hawb: s.hawb || null, dt: s.dt || null, st: s.st || null},
     d: pick({...d, s: undefined, Q: undefined})};
@@ -2270,21 +2276,31 @@ function atualizaBotaoAprov(){
 document.getElementById("ap-pdf-btn").addEventListener("click", () => { const pn = document.getElementById("aprovpdfpanel"); pn.hidden = !pn.hidden; });
 function simDaFoto(sim){
   const f = sim.foto, Pf = {...DEFAULTS, ...f.P};
-  const s = {sku: f.sku, cod: f.s.cod || "—", q: f.s.q, usd25: null, usd26: f.s.usd, frete: f.s.frete, adic: f.s.adic, ii: f.s.ii,
+  const s = {sku: f.sku ?? f.sku_nome ?? sim.sku, mcAlvo: f.d.mcAlvo ?? null, cod: f.s.cod || "—",   /* v0.38 em diante grava sku_nome */ q: f.s.q, usd25: null, usd26: f.s.usd, frete: f.s.frete, adic: f.s.adic, ii: f.s.ii,
              prem: f.s.prem, cad: f.s.cad, hawb: f.s.hawb, dt: f.s.dt, st: f.s.st, linha: f.linha, ipiS: f.SIM.ipi, criadoPor: "", obs: sim.obs};
   return {...f.d, s, Q: {...Pf, ...(s.prem || {}), dolar: Pf.dolar, siscomex: Pf.siscomex}, usd: f.s.usd, f: f.s.frete, q: f.s.q};
 }
+/* v0.40: o % impresso tem de ser o que formou o R$ da foto — a régua do dia (frete da UF, por exemplo) pode ter mudado depois da aprovação.
+   Onde o usuário digitou outro % (fora_da_regua), "de" é o valor da régua na época. Foto anterior à v0.38 não tem régua. */
+function reguaDaFoto(f){
+  const g = f.regua; if (!g) return {};
+  const de = (n, v) => { const x = (f.fora_da_regua || []).find(o => o.n === n); return x ? x.de : v; };
+  return {carga: de("Estimativa de carga tributária", g.carga), dev: de("Devolução", g.dev), comis: de("Comissão", g.comis),
+          mod: de("Mão de obra direta (MOD)", g.mod), bonif: de("Bonificações", g.bonif),
+          freteUF: {...RG.freteUF, [f.uf]: de("Frete e armazenagem", g.frete)}};
+}
 async function reimprime(sim, versao){
-  const f = sim.foto, bkP = P, bkSIM = {...SIM}, ufEl = document.getElementById("simuf"), bkUf = ufEl.value, bkCalc = simCalc;
+  const f = sim.foto, bkP = P, bkSIM = {...SIM}, bkRG = {...RG}, ufEl = document.getElementById("simuf"), bkUf = ufEl.value, bkCalc = simCalc;
   try {
     P = {...DEFAULTS, ...f.P};
-    Object.assign(SIM, f.SIM); SIM.icmsS = f.SIM.icms; SIM.ipi = f.SIM.ipi;
+    Object.assign(SIM, {carga:null, dev:null, comis:null, frete:null, mod:null, bonif:null}, f.SIM); SIM.icmsS = f.SIM.icms; SIM.ipi = f.SIM.ipi;
+    Object.assign(RG, reguaDaFoto(f));
     if ([...ufEl.options].some(o => o.value === f.uf)) ufEl.value = f.uf;
     const d = simDaFoto(sim); simCalc = () => d;
-    PDF_APROV = {id: sim.id, data: new Date(sim.aprovado_em).toLocaleDateString("pt-BR"), por: sim.aprovado_por || "—"};
+    PDF_APROV = {id: sim.id, data: new Date(sim.aprovado_em).toLocaleDateString("pt-BR"), por: sim.aprovado_por || "—", freteReg: f.frete_reg || FRETE_REG_ANT};
     if (versao === "CTRL") await gerarPdfSim("CTRL"); else await gerarPdfComercial();
   } finally {
-    simCalc = bkCalc; P = bkP; Object.keys(SIM).forEach(k => delete SIM[k]); Object.assign(SIM, bkSIM); ufEl.value = bkUf; PDF_APROV = null;
+    Object.assign(RG, bkRG); simCalc = bkCalc; P = bkP; Object.keys(SIM).forEach(k => delete SIM[k]); Object.assign(SIM, bkSIM); ufEl.value = bkUf; PDF_APROV = null;
   }
 }
 document.addEventListener("click", ev => {
