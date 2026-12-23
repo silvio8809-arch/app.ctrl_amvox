@@ -642,8 +642,9 @@ details.simparams .inner{padding:2px 18px 16px}
         <li><b>Despesa da máquina</b>: 27% (2025) e 16% (MC Estimativa) são parâmetros editáveis — não entram no custo de aquisição.</li>
         <li><b>Preço de venda inicial do Simulador = preço projetado para a MC MÍNIMA da linha</b>: 30% na linha
           ÁUDIO, 20% nas demais linhas. Trocar de SKU recalcula o padrão; o campo segue editável e a barra de
-          margem também recalcula o preço. Régua de divisores do guia: deduções e base sobre o preço com IPI (áudio,
-          IPI 15%: 0,486/0,446/0,407 p/ MC 30/35/40; escala linear → MC 20 = 0,565).</li>
+          margem também recalcula o preço. Régua de divisores do guia: deduções (25,5%, com frete médio de 4,5% desde
+          23/12/2026) e base sobre o preço com IPI (áudio, IPI 15%: 0,469/0,429/0,390 p/ MC 30/35/40; escala linear →
+          MC 20 = 0,548). Simulação aprovada antes dessa data continua na régua da época (24%, frete de 3%).</li>
         <li><b>Duas margens, duas lentes (auditável):</b> <b>Margem Ctb. Bruta (MC) — régua do guia</b> é a MESMA métrica do guia de
           bolso (inversa exata do piso: digitar o piso MC30/35/40 devolve 30/35/40% quando o custo é o mesmo);
           <b>EBITDA</b> é a lente gerencial, que desconta também a despesa da máquina e usa os parâmetros
@@ -754,7 +755,7 @@ details.simparams .inner{padding:2px 18px 16px}
 
 <script type="text/plain" data-pos-dados>
 "use strict";
-const VERSAO = "v0.38 · refresh 23/12/2026";
+const VERSAO = "v0.39 · refresh 23/12/2026";
 document.getElementById("versao").textContent = VERSAO;
 /* ===== perfil: vem do LOGIN (window.PAPEL); código fixo removido em 06/10/2026 =====
    16/11/2026: terceiro nível — GESTOR DE CUSTOS (aplicativo 'custos' no cadastro do usuário):
@@ -838,7 +839,7 @@ const NOTA_FIXA_FORA = "Produto FORA da árvore de NCM incentivada: despesa fixa
 const precoEbitda = (ct, m, dfx) => ct / (1 - (SIM.pisS+SIM.cofS+icmsAtual())/100 - dfx - m);
 /* CASCATA FORA DA ÁRVORE (v0.35, Silvio 12/11/2026): no MESMO preço, MC da operação = preço − impostos de saída − custo do
    produto; entre a MC e a margem saem o VPC (se houver) e o custo fixo de 5% → Margem EBITDA = MC − VPC − 5%.
-   (A régua do guia — 24% sobre o preço c/ IPI — não vale para esta linha: com IPI de 35% invertia MC e EBITDA.) */
+   (A régua do guia — 25,5% sobre o preço c/ IPI — não vale para esta linha: com IPI de 35% invertia MC e EBITDA.) */
 const MC_MAX_FORA = 0.20, FAIXAS_MC_FORA = [.20, .175, .15, .125, .10];
 const tSaida = () => (SIM.pisS + SIM.cofS + icmsAtual())/100;
 const mcOperacao = (P_, ct) => 1 - tSaida() - ct/P_;
@@ -848,7 +849,7 @@ const icmsImpA = s => foraArv(s) ? (s.prem.icmsImp ?? ICMS_FORA.icmsImp) : 0;
 const ufAtual = () => (document.getElementById("simuf") || {}).value || "BA";
 const icmsSaiPad = s => !foraArv(s) ? 0 : 100*(ufAtual()==="BA" ? (s.prem.icmsInt ?? ICMS_FORA.icmsInt) : (s.prem.icmsInter ?? ICMS_FORA.icmsInter));
 const icmsAtual = () => SIM.icmsS ?? icmsSaiPad(ALL[SIM.i]);
-/* régua do guia: o ICMS cheio da saída entra como dedução a mais (os 24% da régua já trazem a carga incentivada) */
+/* régua do guia: o ICMS cheio da saída entra como dedução a mais (os 25,5% da régua já trazem a carga incentivada) */
 const icxGuia = s => foraArv(s) ? icmsAtual()/100 : 0;   /* IPI/PIS/COFINS da importação: % creditado (100% = premissa do modelo) */
 const iiS = s => (s && s.ii!=null) ? s.ii : P.ii;   /* II do SKU cadastrado ou o parâmetro (v0.20) */
 const adic = (s,modo) => modo==="26" ? (s && s.adic!=null ? s.adic : P.adic333) : 0;
@@ -1000,14 +1001,18 @@ const dmaqRotulo = () => {
   return " (digitado)";
 };
 /* MC mínima por linha (definição Silvio): ÁUDIO = 30% · demais linhas = 20%.
-   Régua do guia (05/11/2026): deduções 24% e base 18% sobre o preço COM IPI → divisor(m) = (1 − 0,24·(1+IPI)) − (1 − 0,18·(1+IPI))·m
-   (áudio, IPI 15%: 0,724 − 0,793·m → 0,486/0,446/0,407 p/ 30/35/40; sem IPI volta a 0,760 − 0,82·m). */
+   Régua do guia (05/11/2026): deduções e base 18% sobre o preço COM IPI → divisor(m) = (1 − ded·(1+IPI)) − (1 − 0,18·(1+IPI))·m
+   ded = impostos 15% + devolução 3% + comissão 3% + FRETE MÉDIO 4,5% = 25,5% (v0.39, Silvio 23/12/2026; antes frete 3% → 24%)
+   (áudio, IPI 15%: 0,70675 − 0,793·m → 0,469/0,429/0,390 p/ 30/35/40; sem IPI 0,745 − 0,82·m).
+   A foto da simulação aprovada guarda a sua (dedG); foto sem dedG = aprovada na régua de 24% → comparar e reimprimir com 24%. */
 /* MC mínima: o cadastro do SKU pode sobrepor o mínimo da linha (Silvio 16/11/2026 — ex.: ARF 1650 é LAR mas quer MC 30%) */
 const mcMin = s => (s && s.mcAlvo != null) ? s.mcAlvo : (((s && s.linha) || "AUDIO") === "AUDIO" ? 0.30 : 0.20);
 const ipiGuia = s => ((s.linha || "AUDIO") === "AUDIO") ? 0.15 : (SIM.ipi ?? ipiPad())/100;   /* áudio = B1_IPI 15% (mesmo do guia) */
-const fcGuia = ipi => 1 - 0.24*(1+ipi), fbGuia = ipi => 1 - 0.18*(1+ipi);
-const divMC = (m, ipi=0.15, icx=0) => fcGuia(ipi) - icx - fbGuia(ipi)*m;
-const precoMC = (ct, m, ipi=0.15, icx=0) => ct*1.01/divMC(m, ipi, icx);
+const FRETE_GUIA = 0.045, DED_SEM_FRETE = 0.21, DED_GUIA = DED_SEM_FRETE + FRETE_GUIA, DED_GUIA_ANT = 0.24;
+const dedDe = d => d.dedG ?? DED_GUIA_ANT;   /* dedução com que o cálculo (tela ou foto) foi feito */
+const fcGuia = (ipi, ded=DED_GUIA) => 1 - ded*(1+ipi), fbGuia = ipi => 1 - 0.18*(1+ipi);
+const divMC = (m, ipi=0.15, icx=0, ded=DED_GUIA) => fcGuia(ipi, ded) - icx - fbGuia(ipi)*m;
+const precoMC = (ct, m, ipi=0.15, icx=0, ded=DED_GUIA) => ct*1.01/divMC(m, ipi, icx, ded);
 const kv = (l,r,cls="") => `<div class="kv ${cls}"><span class="l">${l}</span><span class="r">${r}</span></div>`;
 const R$ = v => "R$ "+fmt(v);
 function renderSimOptions(){
@@ -1082,7 +1087,7 @@ function simCalc(){
   const mcD = lbD - dvV, fixV = price*dmaqPct, ebitdaD = mcD - fixV;
   return {s, Q, icmsA, icmsImp, icx, recPago, recCred, recLiq, usd, f, q, fobR, freteR, segR, cifR, ii, afrmm, magic, courr, fixosUn, adicUn, ct,
           ipiImp, pisImp, cofImp, c25, price, pisoDef, mcAlvo, ipiS, vpc, impS, dmaqPct, dmaqV, cv,
-          lucroV, marg: lucroV/price, mcGuia, ipiG, qty,
+          lucroV, marg: lucroV/price, mcGuia, ipiG, dedG: DED_GUIA, qty,
           mIPI, fat, devV, cargaV, vpcF, rld, dedV, rlD, modV, cdir, lbD, freteV, comisV, bonifV, dvV,
           mcD, mcPct: mcD/rlD, fixV, ebitdaD, ebPct: ebitdaD/rlD,
           pDev, pCarga, pFrete, pComis, pBonif, pMod, pVpc};
@@ -1726,7 +1731,7 @@ async function gerarPdfSim(versao){
 }
 document.getElementById("pdf-ctrl").addEventListener("click", () => gerarPdfSim("CTRL"));
 /* PDF COMERCIAL no modelo do GUIA DE BOLSO (v0.25, Silvio 12/11/2026): faixa preta + filete vermelho, nota com legenda do †,
-   preço SEM IPI e SEM VPC por faixa de MC (régua do guia, CIF frete 3% embutido) + coluna CUSTO PROJ.; rodapé = frete por região. */
+   preço SEM IPI e SEM VPC por faixa de MC (régua do guia, CIF frete médio embutido) + coluna CUSTO PROJ.; rodapé = frete por região. */
 async function gerarPdfComercial(){
   const msg = document.getElementById("pdfmsg");
   try {
@@ -1756,7 +1761,7 @@ async function gerarPdfComercial(){
     const dag = projetado ? ` LEGENDA: † = custo PROJETADO (item ainda não nacionalizado), estimado pela fórmula de importação por contêiner (${fmt(d.q,0)} peças/ctr, dólar ${fmt(P.dolar)}); será substituído pelo custo real quando o produto for nacionalizado.` : "";
     const nota = fora
       ? `Preço de venda SEM IPI, por unidade. Cada coluna é UM preço, lido em cascata: MC da operação = preço − impostos de saída (PIS ${fmt(SIM.pisS,2)}% + COFINS ${fmt(SIM.cofS,2)}% + ICMS ${fmt(icmsAtual(),2)}%) − custo do produto; (−) VPC ${vpcP ? pctF(vpcP) + "% do preço" : "não há"}; (−) custo fixo da operação 5% (frete de venda incluído); (=) Margem EBITDA. Linha com MC máxima de 20%. ${PDF_APROV ? "Última coluna = preço da simulação APROVADA" : "Última coluna = preço simulado"} (destacada). ${ipiTxt}${icmsTxt}${dag}`
-      : `Preço de venda (SEM IPI) para cada margem, SEM VPC, CIF (frete médio nacional 3% embutido). ${ipiTxt}${icmsTxt}${dag} Margem mínima da linha: ${Math.round(mcMin(s)*100)}%.`;
+      : `Preço de venda (SEM IPI) para cada margem, SEM VPC, CIF (frete médio nacional ${pctF(dedDe(d) - DED_SEM_FRETE)}% embutido). ${ipiTxt}${icmsTxt}${dag} Margem mínima da linha: ${Math.round(mcMin(s)*100)}%.`;
     doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(0);
     const linhasNota = doc.splitTextToSize(pdfT(nota), W-2*M);
     doc.text(linhasNota, M, M+13);
@@ -1801,7 +1806,7 @@ async function gerarPdfComercial(){
                              if (c.column.index===ult && !(c.section==="head" && c.row.index===0)) { c.cell.styles.fillColor = c.section==="head" ? [215,25,32] : [253,236,236]; if (c.section==="head") c.cell.styles.textColor = 255; c.cell.styles.fontStyle = "bold"; }
                              if (c.section==="body" && (c.row.index===0 || c.row.index===4)) c.cell.styles.fontStyle = "bold"; }});
       y = doc.lastAutoTable.finalY + 4;
-    } else tabela("", "", faixas.map(m => precoMC(d.ct, m, d.ipiG, d.icx)));
+    } else tabela("", "", faixas.map(m => precoMC(d.ct, m, d.ipiG, d.icx, dedDe(d))));
     y += 1;
     doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(90);
     doc.text(doc.splitTextToSize(pdfT("Valores por unidade, em reais. Preço sujeito a confirmação comercial, à disponibilidade do produto e à condição de pagamento. Frete adicional da região conforme rodapé."), W-2*M), M, y);
@@ -1943,7 +1948,7 @@ function renderReal(){
   const e0 = E0/P0, e1 = E1/P1, maxAbs = Math.max(...linhas.map(l => Math.abs(l.pp)), 1e-9);
   const maior = linhas.reduce((a, b) => Math.abs(b.pp) > Math.abs(a.pp) ? b : a);
   const soma = g => linhas.filter(l => l.g === g).reduce((a, l) => a + l.pp, 0);
-  const mc1 = (fcGuia(d0.ipiG) - (d0.icx||0) - 1.01*C1/P1)/fbGuia(d0.ipiG);
+  const mc1 = (fcGuia(d0.ipiG, dedDe(d0)) - (d0.icx||0) - 1.01*C1/P1)/fbGuia(d0.ipiG);   /* mesma régua da aprovação */
   const nomeM = fora ? "Margem da operação" : "EBITDA";
   const pp = v => (v>0?"+":"") + fmt(v*100, 2) + " p.p.";
   K.innerHTML = tile("Unidades vendidas", fmt(Q1,0), `${vend.NFS} NFs · ${vend.MES_INI.slice(4)}/${vend.MES_INI.slice(0,4)} a ${vend.MES_FIM.slice(4)}/${vend.MES_FIM.slice(0,4)} · filiais somadas`)
